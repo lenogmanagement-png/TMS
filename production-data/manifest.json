@@ -1,0 +1,10 @@
+{
+  "format": "lenog-production-export-v1",
+  "exportedAt": "2026-09-16T13:30:22Z",
+  "sourceEnvironment": "production",
+  "includesSensitiveAuthenticationData": true,
+  "totalTables": 15,
+  "totalRows": 1882,
+  "excludedExternalResources": ["Replit Secrets", "OAuth connections", "App Storage objects"],
+  "appStorageObjectsReferenced": 0
+}
