@@ -9,8 +9,8 @@ const PACKAGE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(PACKAGE_DIR, "data");
 
 const TABLE_ORDER = [
-  "departments",
   "users",
+  "departments",
   "role_access_config",
   "strategic_data",
   "tasks",
@@ -40,6 +40,30 @@ function readRows(table) {
   return files.flatMap((name) =>
     JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), "utf8")),
   );
+}
+
+function orderHierarchy(rows, parentColumn, label) {
+  const pending = [...rows];
+  const ordered = [];
+  const insertedIds = new Set();
+
+  while (pending.length > 0) {
+    const ready = pending.filter(
+      (row) => !row[parentColumn] || insertedIds.has(row[parentColumn]),
+    );
+    if (ready.length === 0) {
+      throw new Error(
+        `${label} hierarchy contains a missing parent or circular reference`,
+      );
+    }
+    for (const row of ready) {
+      ordered.push(row);
+      insertedIds.add(row.id);
+      pending.splice(pending.indexOf(row), 1);
+    }
+  }
+
+  return ordered;
 }
 
 if (!process.argv.includes("--confirm-replace")) {
@@ -76,18 +100,45 @@ try {
     );
   }
 
+  const jsonColumnsResult = await client.query(
+    `SELECT table_name, column_name
+       FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = ANY($1::text[])
+        AND data_type IN ('json', 'jsonb')`,
+    [TABLE_ORDER],
+  );
+  const jsonColumns = new Set(
+    jsonColumnsResult.rows.map(
+      ({ table_name: table, column_name: column }) => `${table}.${column}`,
+    ),
+  );
+
   await client.query("BEGIN");
   const truncateList = TABLE_ORDER.map(quoteIdentifier).join(", ");
   await client.query(`TRUNCATE TABLE ${truncateList} RESTART IDENTITY CASCADE`);
 
   for (const table of TABLE_ORDER) {
-    const rows = readRows(table);
+    const exportedRows = readRows(table);
+    const rows =
+      table === "departments"
+        ? orderHierarchy(exportedRows, "parent_id", "Department")
+        : table === "tasks"
+          ? orderHierarchy(exportedRows, "parent_task_id", "Task")
+        : exportedRows;
     for (const row of rows) {
       const columns = Object.keys(row);
       if (columns.length === 0) continue;
       const identifiers = columns.map(quoteIdentifier).join(", ");
       const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
-      const values = columns.map((column) => row[column]);
+      const values = columns.map((column) => {
+        const value = row[column];
+        return jsonColumns.has(`${table}.${column}`) &&
+          value !== null &&
+          typeof value === "object"
+          ? JSON.stringify(value)
+          : value;
+      });
       await client.query(
         `INSERT INTO ${quoteIdentifier(table)} (${identifiers}) VALUES (${placeholders})`,
         values,
