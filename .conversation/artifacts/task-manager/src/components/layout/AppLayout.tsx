@@ -1,0 +1,866 @@
+import { Link, useLocation } from "wouter";
+import { useAuth } from "@workspace/replit-auth-web";
+import { useRoleAccess } from "@/hooks/useRoleAccess";
+import { useGetCurrentAuthUser } from "@workspace/api-client-react";
+import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home } from "lucide-react";
+import { HiSquares2X2, HiFlag, HiQueueList, HiInbox, HiArchiveBox, HiCalendarDays, HiRectangleStack, HiCheckCircle, HiUsers, HiShieldCheck, HiStar, HiCog6Tooth, HiUser, HiBuildingOffice2, HiChartBarSquare, HiTableCells, HiRectangleGroup, HiBriefcase } from "react-icons/hi2";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useTheme } from "@/hooks/useTheme";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "framer-motion";
+import logoImg from "@assets/image_1785910827473.png";
+import { AccessRequestPopup } from "@/components/AccessRequestPopup";
+
+// Lenog Operating System home (staff SSO portal).
+const LENOG_PORTAL_URL = "https://lenog-operating-system.replit.app/app";
+
+type AppNotification = {
+  id: string;
+  userId: string;
+  taskId: string | null;
+  message: string;
+  read: boolean;
+  createdAt: string;
+};
+
+async function fetchNotifications(): Promise<{ notifications: AppNotification[] }> {
+  const res = await fetch("/api/notifications", { credentials: "include" });
+  if (!res.ok) return { notifications: [] };
+  return res.json() as Promise<{ notifications: AppNotification[] }>;
+}
+
+function NotificationChatBox({
+  notifications,
+  unreadCount,
+  onMarkAllRead,
+  onClose,
+}: {
+  notifications: AppNotification[];
+  unreadCount: number;
+  onMarkAllRead: () => void;
+  onClose: () => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 16, scale: 0.97 }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
+      className="fixed bottom-6 right-6 z-50 w-80 flex flex-col rounded-2xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-700"
+      style={{ maxHeight: "480px" }}
+    >
+      {/* Chat header */}
+      <div className="flex items-center gap-3 px-4 py-3 shrink-0" style={{ background: "linear-gradient(135deg, #2E4D22 0%, #182813 100%)" }}>
+        <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+          <Bell size={15} className="text-white" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-white leading-none">Notifications</p>
+          {unreadCount > 0 ? (
+            <p className="text-[10px] text-white/70 mt-0.5">{unreadCount} unread</p>
+          ) : (
+            <p className="text-[10px] text-white/70 mt-0.5">All caught up</p>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {unreadCount > 0 && (
+            <button
+              onClick={onMarkAllRead}
+              className="text-[11px] text-white/80 hover:text-white font-medium px-2 py-0.5 rounded-md hover:bg-white/15 transition-colors"
+            >
+              Mark all read
+            </button>
+          )}
+          <button
+            onClick={onClose}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/20 transition-colors"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      </div>
+
+      {/* Message list — fixed height (~8 items), scrollable */}
+      <div ref={listRef} className="h-[380px] overflow-y-auto bg-slate-50 dark:bg-slate-900 px-3 py-3 space-y-2">
+        {notifications.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-slate-400">
+            <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
+              <Bell size={20} className="opacity-40" />
+            </div>
+            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">No notifications yet</p>
+            <p className="text-xs text-slate-400 mt-1">Task assignments will appear here</p>
+          </div>
+        ) : (
+          notifications.map((n) => (
+            <div key={n.id} className="flex items-end gap-2">
+              {/* Avatar bubble */}
+              <div className="w-6 h-6 rounded-full bg-brand-500 flex items-center justify-center shrink-0 mb-0.5">
+                <Bell size={10} className="text-white" />
+              </div>
+              {/* Message bubble */}
+              <div className={`flex-1 rounded-2xl rounded-bl-sm px-3 py-2 shadow-sm ${n.read ? "bg-white dark:bg-slate-800" : "bg-brand-50 border border-brand-100"}`}>
+                <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">{n.message}</p>
+                <div className="flex items-center justify-between mt-1 gap-2">
+                  <p className="text-[10px] text-slate-400">
+                    {new Date(n.createdAt).toLocaleString("en-GB", {
+                      day: "2-digit", month: "short",
+                      hour: "2-digit", minute: "2-digit",
+                    })}
+                  </p>
+                  {!n.read && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-brand-500 shrink-0" />
+                  )}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Chat-style tail */}
+      <div className="h-2 bg-slate-50 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-700/50 shrink-0" />
+    </motion.div>
+  );
+}
+
+export function AppLayout({ children }: { children: React.ReactNode }) {
+  const { isDark, toggle: toggleTheme } = useTheme();
+  const { user, logout } = useAuth();
+  const [location] = useLocation();
+  const [open, setOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(() => location.startsWith("/archive"));
+  const [archivePLOpen, setArchivePLOpen] = useState(() => location.startsWith("/archive"));
+  const [archiveMgmtOpen, setArchiveMgmtOpen] = useState(false);
+  const [managementOpen, setManagementOpen] = useState(() => location === "/strategic-management" || location === "/meeting-tracker");
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const { can } = useRoleAccess();
+
+  const closeUserMenu = useCallback((e: MouseEvent) => {
+    if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+      setUserMenuOpen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (userMenuOpen) document.addEventListener("mousedown", closeUserMenu);
+    else document.removeEventListener("mousedown", closeUserMenu);
+    return () => document.removeEventListener("mousedown", closeUserMenu);
+  }, [userMenuOpen, closeUserMenu]);
+
+  useEffect(() => {
+    if (location.startsWith("/archive")) { setArchiveOpen(true); }
+    if (location.startsWith("/archive/management")) { setArchiveMgmtOpen(true); }
+    if (location.startsWith("/archive/attendance") || location.startsWith("/archive/parking-lot") || location.startsWith("/archive/master-list")) { setArchivePLOpen(true); }
+    if (location === "/strategic-management" || location === "/meeting-tracker") setManagementOpen(true);
+  }, [location]);
+
+  const { data: authData } = useGetCurrentAuthUser({
+    query: { refetchInterval: 60_000 },
+  });
+  const currentUser = authData?.user ?? null;
+  const currentUserRole = currentUser?.role ?? null;
+  const formatRole = (role: string | null) =>
+    role ? role.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") : "—";
+  const RoleIcon = currentUserRole === "super_admin" ? HiStar : currentUserRole === "admin" ? HiCog6Tooth : HiUser;
+
+  type AccessSnapshot = { role: string | null; parentDeptId: string | null; subDeptId: string | null };
+  const snapshotRef = useRef<AccessSnapshot | null>(null);
+  const [sessionStale, setSessionStale] = useState(false);
+
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+
+  const { data: impersonationStatus, refetch: refetchImpersonation } = useQuery({
+    queryKey: ["impersonation-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/users/impersonation-status", { credentials: "include" });
+      if (!res.ok) return { isImpersonating: false, originalUser: null };
+      return res.json() as Promise<{ isImpersonating: boolean; originalUser: { firstName: string | null; lastName: string | null; email: string | null } | null }>;
+    },
+    refetchInterval: 30_000,
+  });
+  const baseVersionRef = useRef<string | null>(null);
+
+  const [bellOpen, setBellOpen] = useState(false);
+  const qc = useQueryClient();
+  const { data: notifData } = useQuery({
+    queryKey: ["notifications"],
+    queryFn: fetchNotifications,
+    refetchInterval: 30_000,
+    enabled: !!user,
+  });
+  const notifications = notifData?.notifications ?? [];
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const markAllRead = async () => {
+    await fetch("/api/notifications/read-all", { method: "PATCH", credentials: "include" });
+    qc.invalidateQueries({ queryKey: ["notifications"] });
+  };
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const next: AccessSnapshot = {
+      role: currentUser.role ?? null,
+      parentDeptId: currentUser.parentDeptId ?? null,
+      subDeptId: currentUser.subDeptId ?? null,
+    };
+    if (!snapshotRef.current) {
+      snapshotRef.current = next;
+      return;
+    }
+    const snap = snapshotRef.current;
+    if (
+      next.role !== snap.role ||
+      next.parentDeptId !== snap.parentDeptId ||
+      next.subDeptId !== snap.subDeptId
+    ) {
+      setSessionStale(true);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    const POLL_INTERVAL = 60_000;
+    async function checkVersion() {
+      try {
+        const res = await fetch("/api/app-version", { credentials: "include" });
+        if (!res.ok) return;
+        const { version } = await res.json() as { version: string };
+        if (!baseVersionRef.current) {
+          baseVersionRef.current = version;
+        } else if (version !== baseVersionRef.current) {
+          setUpdateAvailable(true);
+          setUpdateDismissed(false);
+        }
+      } catch {
+      }
+    }
+    checkVersion();
+    const id = setInterval(checkVersion, POLL_INTERVAL);
+    return () => clearInterval(id);
+  }, []);
+
+  const navActive = isDark
+    ? "bg-[#1D3A2A] text-[#7ED6A0] font-semibold"
+    : "bg-[#2E4D22] text-white font-semibold";
+  const navInactive = isDark
+    ? "text-white/70 hover:bg-[#1D3A2A] hover:text-[#7ED6A0]"
+    : "text-white/80 hover:bg-[#243D1A] hover:text-white";
+  const navSubInactive = isDark
+    ? "text-white/55 hover:bg-[#1D3A2A] hover:text-[#7ED6A0]"
+    : "text-white/65 hover:bg-[#243D1A] hover:text-white";
+
+  const NavItems = () => (
+    <>
+      {/* ── Main group ── */}
+      {can("dashboard") && (
+        <Link
+          href="/dashboard"
+          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/dashboard" ? navActive : navInactive}`}
+          onClick={() => setOpen(false)}
+          data-testid="nav-dashboard"
+        >
+          <HiSquares2X2 size={17} />
+          <span>Dashboard</span>
+        </Link>
+      )}
+      {(can("management") || can("meeting_tracker")) && (
+        <>
+          <button
+            type="button"
+            onClick={() => setManagementOpen((v) => !v)}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/strategic-management" || location === "/meeting-tracker" ? navActive : navInactive}`}
+            data-testid="nav-management-group"
+          >
+            <HiBriefcase size={17} />
+            <span className="flex-1 text-left">Management</span>
+            <ChevronDown
+              size={15}
+              className={`shrink-0 transition-transform duration-200 ${managementOpen ? "rotate-0" : "-rotate-90"}`}
+            />
+          </button>
+          {managementOpen && (
+            <>
+              {can("management") && (
+                <Link
+                  href="/strategic-management"
+                  className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/strategic-management" ? navActive : navSubInactive}`}
+                  onClick={() => setOpen(false)}
+                  data-testid="nav-strategic-management"
+                >
+                  <HiChartBarSquare size={14} />
+                  <span>Goals</span>
+                </Link>
+              )}
+              {can("meeting_tracker") && (
+                <Link
+                  href="/meeting-tracker"
+                  className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/meeting-tracker" ? navActive : navSubInactive}`}
+                  onClick={() => setOpen(false)}
+                  data-testid="nav-meeting-tracker"
+                >
+                  <HiCalendarDays size={14} />
+                  <span>Meeting Tracker</span>
+                </Link>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {can("master_list") && (
+        <Link
+          href="/tasks"
+          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location.startsWith("/tasks") ? navActive : navInactive}`}
+          onClick={() => setOpen(false)}
+          data-testid="nav-tasks"
+        >
+          <HiQueueList size={17} />
+          <span>Master List</span>
+        </Link>
+      )}
+      {can("dct") && (
+        <Link
+          href="/dct"
+          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/dct" ? navActive : navInactive}`}
+          onClick={() => setOpen(false)}
+          data-testid="nav-dct"
+        >
+          <HiTableCells size={17} />
+          <span>Collaboration</span>
+        </Link>
+      )}
+      {can("parking_lot") && (
+        <Link
+          href="/parking-lot"
+          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parking-lot" ? navActive : navInactive}`}
+          onClick={() => setOpen(false)}
+          data-testid="nav-parking-lot"
+        >
+          <HiInbox size={17} />
+          <span>Parking Lot</span>
+        </Link>
+      )}
+      {can("org_chart") && (
+        <Link
+          href="/parameters/org-chart"
+          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/org-chart" ? navActive : navInactive}`}
+          onClick={() => setOpen(false)}
+          data-testid="nav-org-chart"
+        >
+          <HiRectangleGroup size={17} />
+          <span>Org Chart</span>
+        </Link>
+      )}
+      {can("archive") && (
+        <>
+          <button
+            type="button"
+            onClick={() => setArchiveOpen((v) => !v)}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location.startsWith("/archive") ? navActive : navInactive}`}
+            data-testid="nav-archive"
+          >
+            <HiArchiveBox size={17} />
+            <span className="flex-1 text-left">Archive</span>
+            <ChevronDown
+              size={15}
+              className={`shrink-0 transition-transform duration-200 ${archiveOpen ? "rotate-0" : "-rotate-90"}`}
+            />
+          </button>
+          {archiveOpen && (
+            <>
+              {/* Management sub-group */}
+              <button
+                type="button"
+                onClick={() => setArchiveMgmtOpen((v) => !v)}
+                className={`w-full flex items-center gap-2 pl-7 pr-3 py-1.5 rounded-md transition-colors text-sm ${navSubInactive}`}
+              >
+                <HiRectangleGroup size={14} />
+                <span className="flex-1 text-left">Management</span>
+                <ChevronDown size={13} className={`shrink-0 transition-transform duration-200 ${archiveMgmtOpen ? "rotate-0" : "-rotate-90"}`} />
+              </button>
+              {archiveMgmtOpen && (
+                <Link
+                  href="/archive/management/attendance-pl"
+                  className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/management/attendance-pl" ? navActive : navSubInactive}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <HiCalendarDays size={14} />
+                  <span>Attendance &amp; PL</span>
+                </Link>
+              )}
+
+              {/* Parking Lot sub-group */}
+              <button
+                type="button"
+                onClick={() => setArchivePLOpen((v) => !v)}
+                className={`w-full flex items-center gap-2 pl-7 pr-3 py-1.5 rounded-md transition-colors text-sm ${navSubInactive}`}
+              >
+                <HiRectangleStack size={14} />
+                <span className="flex-1 text-left">Parking Lot</span>
+                <ChevronDown size={13} className={`shrink-0 transition-transform duration-200 ${archivePLOpen ? "rotate-0" : "-rotate-90"}`} />
+              </button>
+              {archivePLOpen && (
+                <>
+                  <Link
+                    href="/archive/attendance"
+                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/attendance" ? navActive : navSubInactive}`}
+                    onClick={() => setOpen(false)}
+                    data-testid="nav-archive-attendance"
+                  >
+                    <HiCalendarDays size={14} />
+                    <span>Attendance</span>
+                  </Link>
+                  <Link
+                    href="/archive/parking-lot"
+                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/parking-lot" ? navActive : navSubInactive}`}
+                    onClick={() => setOpen(false)}
+                    data-testid="nav-archive-parking-lot"
+                  >
+                    <HiRectangleStack size={14} />
+                    <span>Parking Lot</span>
+                  </Link>
+                  <Link
+                    href="/archive/master-list"
+                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/master-list" ? navActive : navSubInactive}`}
+                    onClick={() => setOpen(false)}
+                    data-testid="nav-archive-master-list"
+                  >
+                    <HiCheckCircle size={14} />
+                    <span>Master List (Complete)</span>
+                  </Link>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* ── Parameters group ── */}
+      {can("parameters") && (
+        <>
+          <div className="my-2 border-t border-white/20" />
+          <div className="px-3 py-1.5 flex items-center gap-2">
+            <Settings2 size={13} className="text-white/50" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Parameters</span>
+          </div>
+          <Link
+            href="/parameters/departments"
+            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/departments" ? navActive : navInactive}`}
+            onClick={() => setOpen(false)}
+            data-testid="nav-departments"
+          >
+            <HiBuildingOffice2 size={17} />
+            <span>Departments</span>
+          </Link>
+          <Link
+            href="/parameters/job-role"
+            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/job-role" ? navActive : navInactive}`}
+            onClick={() => setOpen(false)}
+          >
+            <HiBriefcase size={17} />
+            <span>Job Role</span>
+          </Link>
+          <Link
+            href="/parameters/management"
+            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/management" ? navActive : navInactive}`}
+            onClick={() => setOpen(false)}
+          >
+            <HiRectangleGroup size={17} />
+            <span>Management</span>
+          </Link>
+        </>
+      )}
+
+      {/* ── Settings group ── */}
+      {can("settings") && (
+        <>
+          <div className="my-2 border-t border-white/20" />
+          <div className="px-3 py-1.5 flex items-center gap-2">
+            <Settings2 size={13} className="text-white/50" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Settings</span>
+          </div>
+          <Link
+            href="/users"
+            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/users" || location.startsWith("/role-access") ? navActive : navInactive}`}
+            onClick={() => setOpen(false)}
+            data-testid="nav-users"
+          >
+            <HiUsers size={17} />
+            <span>Users</span>
+          </Link>
+          <Link
+            href="/users/permissions"
+            className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/users/permissions" ? navActive : navSubInactive}`}
+            onClick={() => setOpen(false)}
+            data-testid="nav-users-permissions"
+          >
+            <HiShieldCheck size={14} />
+            <span>Users Permission</span>
+          </Link>
+          {currentUserRole === "super_admin" && (
+            <>
+              <Link
+                href="/role-access/super-admin"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/super-admin" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+                data-testid="nav-role-super-admin"
+              >
+                <HiStar size={14} />
+                <span>Super Admin</span>
+              </Link>
+              <Link
+                href="/role-access/admin"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/admin" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+                data-testid="nav-role-admin"
+              >
+                <HiCog6Tooth size={14} />
+                <span>Admin</span>
+              </Link>
+              <Link
+                href="/role-access/users"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/users" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+                data-testid="nav-role-users"
+              >
+                <HiUser size={14} />
+                <span>User</span>
+              </Link>
+            </>
+          )}
+        </>
+      )}
+
+    </>
+  );
+
+  return (
+    <div className="h-[100dvh] flex bg-[#F7F7F7] dark:bg-slate-950 overflow-hidden">
+      {/* Desktop Sidebar */}
+      <aside
+        className="hidden md:flex flex-col w-64 shrink-0 px-4 py-6 overflow-y-auto scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        style={{ background: isDark ? "#0F1E17" : "linear-gradient(180deg, #182813 0%, #1E3118 100%)" }}
+      >
+        <div className="flex items-center gap-2 px-2 mb-16">
+          <div
+            aria-label="Lenog logo"
+            style={{
+              width: 48, height: 48, flexShrink: 0,
+              backgroundImage: `url(${logoImg})`,
+              backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center",
+              backgroundColor: isDark ? "#0F1E17" : "#182813",
+              backgroundBlendMode: "lighten",
+            }}
+          />
+          <span className="text-xl font-bold text-white tracking-tight">Lenog Task Management</span>
+        </div>
+        <nav className="flex-1 space-y-1">
+          <NavItems />
+        </nav>
+        <div className="mt-4 border-t border-white/20 pt-4">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors text-white/85 hover:bg-white/15 hover:text-white text-sm"
+          >
+            {isDark ? <Sun size={17} /> : <Moon size={17} />}
+            <span>{isDark ? "Light mode" : "Dark mode"}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Header & Main Content */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header className="md:hidden shrink-0 flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-800 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 dark:border-slate-700">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-md bg-brand-600 flex items-center justify-center text-white font-bold text-sm">T</div>
+            <span className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">Lenog Task Management</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <a
+              href={LENOG_PORTAL_URL}
+              className="flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 transition-colors focus:outline-none"
+              aria-label="Back to Lenog home"
+              title="Back to Lenog home"
+              data-testid="link-lenog-home-mobile"
+            >
+              <Home size={18} />
+            </a>
+            <button
+              type="button"
+              onClick={() => setBellOpen((v) => !v)}
+              className="relative flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 transition-colors focus:outline-none"
+              aria-label="Notifications"
+            >
+              <Bell size={18} />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </button>
+            <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" className="-mr-2 text-slate-600 dark:text-slate-400">
+                <Menu size={24} />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-64 p-0 border-0">
+              <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+              <div className="flex flex-col h-full px-4 py-6" style={{ background: isDark ? "#0F1E17" : "linear-gradient(180deg, #182813 0%, #1E3118 100%)" }}>
+                <div className="flex items-center gap-2 px-2 mb-16">
+                  <div
+                    aria-label="Lenog logo"
+                    style={{
+                      width: 48, height: 48, flexShrink: 0,
+                      backgroundImage: `url(${logoImg})`,
+                      backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center",
+                      backgroundColor: isDark ? "#0F1E17" : "#182813",
+                      backgroundBlendMode: "lighten",
+                    }}
+                  />
+                  <span className="text-xl font-bold text-white tracking-tight">Lenog Task Management</span>
+                </div>
+                <nav className="flex-1 space-y-1">
+                  <NavItems />
+                </nav>
+                <div className="mt-auto border-t border-white/20 pt-4 space-y-1">
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors text-white/85 hover:bg-white/15 hover:text-white text-sm"
+                  >
+                    {isDark ? <Sun size={17} /> : <Moon size={17} />}
+                    <span>{isDark ? "Light mode" : "Dark mode"}</span>
+                  </button>
+                  <Button variant="ghost" className="w-full justify-start text-white/85 hover:bg-white/15 hover:text-white" onClick={logout}>
+                    <LogOut size={18} className="mr-2" />
+                    Log out
+                  </Button>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+          </div>
+        </header>
+        {/* Desktop top header with user avatar dropdown */}
+        <header className="hidden md:flex shrink-0 items-center justify-end gap-2 px-6 py-3 bg-white dark:bg-slate-800 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 dark:border-slate-700">
+          {/* Back to Lenog main page */}
+          <a
+            href={LENOG_PORTAL_URL}
+            className="flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            aria-label="Back to Lenog home"
+            title="Back to Lenog home"
+            data-testid="link-lenog-home"
+          >
+            <Home size={18} />
+          </a>
+          {/* Notification bell */}
+          <button
+            type="button"
+            onClick={() => setBellOpen((v) => !v)}
+            className="relative flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            aria-label="Notifications"
+          >
+            <Bell size={18} />
+            {unreadCount > 0 && (
+              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+          <div className="relative" ref={userMenuRef}>
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen((v) => !v)}
+              className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              <div className="text-right">
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-none">{currentUser?.firstName || user?.firstName || 'User'}</p>
+                <span className="inline-flex items-center justify-end gap-1 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <RoleIcon size={11} />
+                  {formatRole(currentUserRole)}
+                </span>
+              </div>
+              {currentUser?.profileImageUrl ? (
+                <img src={currentUser.profileImageUrl} alt="Profile" className="w-9 h-9 rounded-full border border-slate-200 dark:border-slate-700 object-cover" />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-brand-100 dark:bg-[#0F1E17] flex items-center justify-center text-brand-700 dark:text-white font-semibold text-sm">
+                  {currentUser?.firstName?.[0] || user?.firstName?.[0] || user?.email?.[0]?.toUpperCase() || '?'}
+                </div>
+              )}
+            </button>
+
+            {userMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-800 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 dark:border-slate-700 shadow-lg z-50 overflow-hidden">
+                {/* User info header */}
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700/50 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 dark:bg-slate-800">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 dark:text-slate-100 truncate">{user?.firstName || 'User'}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 dark:text-slate-400 truncate mt-0.5">{user?.email}</p>
+                </div>
+                {/* Menu items */}
+                <div className="py-1">
+                  <Link
+                    href="/settings/profile"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:hover:bg-slate-800 transition-colors"
+                    data-testid="nav-account-details"
+                  >
+                    <HiUser size={15} className="text-slate-400" />
+                    Account Details
+                  </Link>
+                  <Link
+                    href="/settings/account"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:hover:bg-slate-800 transition-colors"
+                    data-testid="nav-change-password"
+                  >
+                    <Lock size={15} className="text-slate-400" />
+                    Change Password
+                  </Link>
+                  <div className="my-1 border-t border-slate-100 dark:border-slate-700/50 dark:border-slate-700" />
+                  <button
+                    type="button"
+                    onClick={() => { setUserMenuOpen(false); logout(); }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                    data-testid="button-logout"
+                  >
+                    <LogOut size={15} className="text-red-400" />
+                    Log out
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </header>
+        {/* ── Impersonation banner ── */}
+        {impersonationStatus?.isImpersonating && (
+          <div className="bg-purple-600 text-white px-4 py-2 flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <UserRoundX size={16} className="shrink-0" />
+              <span>
+                You are impersonating <strong>{[currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(" ") || currentUser?.email || "a user"}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await fetch("/api/users/impersonation-stop", { method: "POST", credentials: "include" });
+                if (res.ok) { await refetchImpersonation(); window.location.href = "/users"; }
+              }}
+              className="shrink-0 px-3 py-1 text-xs font-semibold rounded-md bg-white/20 hover:bg-white/30 border border-white/30 transition-colors"
+            >
+              Stop Impersonation
+            </button>
+          </div>
+        )}
+        <main className="flex-1 overflow-auto p-4 md:p-8">
+          <div className="w-full h-full">
+            {children}
+          </div>
+        </main>
+
+        {/* ── Access Request Popup ── */}
+        <AccessRequestPopup />
+
+        {/* ── New version banner ── */}
+        {updateAvailable && !updateDismissed && (
+          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[9998] w-full max-w-md mx-auto px-4">
+            <div className="bg-white dark:bg-slate-800 rounded-xl border border-brand-200 shadow-xl flex items-start gap-3 p-4">
+              <div className="p-2 bg-brand-50 rounded-lg text-brand-600 dark:bg-[#2D4A35] dark:text-white shrink-0 mt-0.5">
+                <Sparkles size={16} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Update available</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">A new version of this app has been published. Refresh to get the latest updates.</p>
+                <div className="flex gap-2 mt-3">
+                  <Button
+                    size="sm"
+                    className="bg-brand-600 hover:bg-brand-700 text-white gap-1.5 h-7 text-xs"
+                    onClick={() => window.location.reload()}
+                  >
+                    <RefreshCw size={12} />
+                    Refresh now
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 h-7 text-xs border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    onClick={logout}
+                  >
+                    <LogOut size={12} />
+                    Log out
+                  </Button>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="text-slate-400 hover:text-slate-600 transition-colors shrink-0"
+                onClick={() => setUpdateDismissed(true)}
+                aria-label="Dismiss"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── Stale session overlay ── */}
+        {sessionStale && (
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-md w-full mx-4 overflow-hidden">
+              <div className="bg-amber-50 border-b border-amber-100 px-6 py-5 flex items-center gap-3">
+                <div className="p-2 bg-amber-100 rounded-xl text-amber-600 shrink-0">
+                  <ShieldAlert size={22} />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Access permissions changed</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Your session is no longer valid for the current permissions.</p>
+                </div>
+              </div>
+              <div className="px-6 py-5 space-y-4">
+                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Your <span className="font-semibold text-slate-800 dark:text-slate-200">role or department access</span> has been updated by an administrator while you were logged in. To continue, please refresh the page or log out and log back in.
+                </p>
+                <div className="flex gap-3">
+                  <Button
+                    className="flex-1 bg-brand-600 hover:bg-brand-700 text-white gap-2"
+                    onClick={() => window.location.reload()}
+                  >
+                    <RefreshCw size={15} />
+                    Refresh now
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-2 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    onClick={logout}
+                  >
+                    <LogOut size={15} />
+                    Log out
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Floating notification chat-box */}
+      <AnimatePresence>
+        {bellOpen && (
+          <NotificationChatBox
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkAllRead={markAllRead}
+            onClose={() => setBellOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+

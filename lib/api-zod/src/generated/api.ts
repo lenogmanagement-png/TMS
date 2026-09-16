@@ -14,3 +14,466 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary Get the currently authenticated user
+ */
+export const GetCurrentAuthUserHeader = zod.object({
+  Authorization: zod
+    .string()
+    .optional()
+    .describe("Opaque session token — `Bearer <sid>`."),
+});
+
+export const GetCurrentAuthUserResponse = zod.object({
+  user: zod.union([
+    zod.object({
+      id: zod.string(),
+      email: zod.string().email().nullable(),
+      firstName: zod.string().nullable(),
+      lastName: zod.string().nullable(),
+      profileImageUrl: zod.string().nullable(),
+      role: zod.string().nullish(),
+      parentDeptId: zod.string().nullish(),
+      subDeptId: zod.string().nullish(),
+      isMasterDepartment: zod.boolean().optional(),
+    }),
+    zod.null(),
+  ]),
+});
+
+/**
+ * @summary Start the browser OIDC login flow
+ */
+export const BeginBrowserLoginQueryParams = zod.object({
+  returnTo: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Relative path to redirect to after login (must start with `\/`). Defaults to `\/`.",
+    ),
+});
+
+/**
+ * @summary Complete the browser OIDC login flow
+ */
+export const HandleBrowserLoginCallbackQueryParams = zod.object({
+  code: zod.coerce.string().optional(),
+  state: zod.coerce.string().optional(),
+  iss: zod.coerce.string().url().optional(),
+});
+
+/**
+ * @summary Clear the session and begin OIDC logout
+ */
+export const LogoutBrowserSessionHeader = zod.object({
+  Authorization: zod
+    .string()
+    .optional()
+    .describe("Opaque session token — `Bearer <sid>`."),
+});
+
+/**
+ * @summary Exchange a mobile OIDC code for a session token
+ */
+
+export const ExchangeMobileAuthorizationCodeBody = zod.object({
+  code: zod.string().min(1),
+  code_verifier: zod.string().min(1),
+  redirect_uri: zod.string().url().min(1),
+  state: zod.string().min(1),
+  nonce: zod.string().min(1).optional(),
+});
+
+export const ExchangeMobileAuthorizationCodeResponse = zod.object({
+  token: zod.string(),
+});
+
+/**
+ * @summary Delete a mobile session token
+ */
+export const LogoutMobileSessionHeader = zod.object({
+  Authorization: zod
+    .string()
+    .optional()
+    .describe("Opaque session token — `Bearer <sid>`."),
+});
+
+export const LogoutMobileSessionResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Register a new account with email and password
+ */
+
+export const registerWithEmailBodyPasswordMin = 8;
+
+export const RegisterWithEmailBody = zod.object({
+  email: zod.string().email().min(1),
+  password: zod.string().min(registerWithEmailBodyPasswordMin),
+  firstName: zod.string().optional(),
+  lastName: zod.string().optional(),
+});
+
+export const RegisterWithEmailResponse = zod.object({
+  user: zod.union([
+    zod.object({
+      id: zod.string(),
+      email: zod.string().email().nullable(),
+      firstName: zod.string().nullable(),
+      lastName: zod.string().nullable(),
+      profileImageUrl: zod.string().nullable(),
+      role: zod.string().nullish(),
+      parentDeptId: zod.string().nullish(),
+      subDeptId: zod.string().nullish(),
+      isMasterDepartment: zod.boolean().optional(),
+    }),
+    zod.null(),
+  ]),
+});
+
+/**
+ * @summary Login with email and password
+ */
+
+export const LoginWithEmailBody = zod.object({
+  email: zod.string().email().min(1),
+  password: zod.string().min(1),
+});
+
+export const LoginWithEmailResponse = zod.object({
+  user: zod.union([
+    zod.object({
+      id: zod.string(),
+      email: zod.string().email().nullable(),
+      firstName: zod.string().nullable(),
+      lastName: zod.string().nullable(),
+      profileImageUrl: zod.string().nullable(),
+      role: zod.string().nullish(),
+      parentDeptId: zod.string().nullish(),
+      subDeptId: zod.string().nullish(),
+      isMasterDepartment: zod.boolean().optional(),
+    }),
+    zod.null(),
+  ]),
+});
+
+/**
+ * @summary List all departments for the current user
+ */
+export const ListDepartmentsResponse = zod.object({
+  departments: zod.array(
+    zod.object({
+      id: zod.string(),
+      userId: zod.string(),
+      parentId: zod.string().nullish(),
+      name: zod.string(),
+      description: zod.string().nullish(),
+      dctAbbreviation: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create a new department
+ */
+export const createDepartmentBodyNameMax = 200;
+
+export const CreateDepartmentBody = zod.object({
+  name: zod.string().min(1).max(createDepartmentBodyNameMax),
+  description: zod.string().optional(),
+  dctAbbreviation: zod.string().optional(),
+  parentId: zod.string().nullish(),
+});
+
+/**
+ * @summary Get a single department by ID
+ */
+export const GetDepartmentParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDepartmentResponse = zod.object({
+  department: zod.object({
+    id: zod.string(),
+    userId: zod.string(),
+    parentId: zod.string().nullish(),
+    name: zod.string(),
+    description: zod.string().nullish(),
+    dctAbbreviation: zod.string().nullish(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Update an existing department
+ */
+export const UpdateDepartmentParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const updateDepartmentBodyNameMax = 200;
+
+export const UpdateDepartmentBody = zod.object({
+  name: zod.string().min(1).max(updateDepartmentBodyNameMax).optional(),
+  description: zod.string().nullish(),
+  dctAbbreviation: zod.string().nullish(),
+  parentId: zod.string().nullish(),
+});
+
+export const UpdateDepartmentResponse = zod.object({
+  department: zod.object({
+    id: zod.string(),
+    userId: zod.string(),
+    parentId: zod.string().nullish(),
+    name: zod.string(),
+    description: zod.string().nullish(),
+    dctAbbreviation: zod.string().nullish(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Delete a department
+ */
+export const DeleteDepartmentParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const DeleteDepartmentResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary List all tasks for the authenticated user
+ */
+export const ListTasksResponse = zod.object({
+  tasks: zod.array(
+    zod.object({
+      id: zod.string(),
+      userId: zod.string(),
+      departmentId: zod.string().nullish(),
+      title: zod.string(),
+      description: zod.string().nullish(),
+      status: zod.enum(["todo", "in_progress", "done", "parking_lot"]),
+      priority: zod.enum(["low", "medium", "high"]),
+      dueDate: zod.coerce.date().nullish(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+      previousStatus: zod
+        .union([
+          zod.literal("completed"),
+          zod.literal("in_progress"),
+          zod.literal("pending"),
+          zod.literal("delayed"),
+          zod.literal("yet_to_start"),
+          zod.literal(null),
+        ])
+        .nullish(),
+      currentStatus: zod
+        .union([
+          zod.literal("completed"),
+          zod.literal("in_progress"),
+          zod.literal("pending"),
+          zod.literal("delayed"),
+          zod.literal("yet_to_start"),
+          zod.literal(null),
+        ])
+        .nullish(),
+      picUserId: zod.string().nullish(),
+      remarks: zod.string().nullish(),
+      closureDueDate: zod.coerce.date().nullish(),
+      completedAt: zod.coerce.date().nullish(),
+      parentTaskId: zod.string().nullish(),
+      source: zod.string().nullish(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create a new task
+ */
+
+export const CreateTaskBody = zod.object({
+  title: zod.string().min(1),
+  description: zod.string().optional(),
+  status: zod.enum(["todo", "in_progress", "done", "parking_lot"]).optional(),
+  priority: zod.enum(["low", "medium", "high"]).optional(),
+  dueDate: zod.coerce.date().optional(),
+  departmentId: zod.string().nullish(),
+  picUserId: zod.string().nullish(),
+  previousStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  currentStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  parentTaskId: zod.string().nullish(),
+  source: zod.string().nullish(),
+});
+
+/**
+ * @summary Get a single task
+ */
+export const GetTaskParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetTaskResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  departmentId: zod.string().nullish(),
+  title: zod.string(),
+  description: zod.string().nullish(),
+  status: zod.enum(["todo", "in_progress", "done", "parking_lot"]),
+  priority: zod.enum(["low", "medium", "high"]),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  previousStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  currentStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  picUserId: zod.string().nullish(),
+  remarks: zod.string().nullish(),
+  closureDueDate: zod.coerce.date().nullish(),
+  completedAt: zod.coerce.date().nullish(),
+  parentTaskId: zod.string().nullish(),
+  source: zod.string().nullish(),
+});
+
+/**
+ * @summary Update a task
+ */
+export const UpdateTaskParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const UpdateTaskBody = zod.object({
+  title: zod.string().min(1).optional(),
+  description: zod.string().nullish(),
+  status: zod.enum(["todo", "in_progress", "done", "parking_lot"]).optional(),
+  priority: zod.enum(["low", "medium", "high"]).optional(),
+  dueDate: zod.coerce.date().nullish(),
+  departmentId: zod.string().nullish(),
+  previousStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  currentStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  picUserId: zod.string().nullish(),
+  remarks: zod.string().nullish(),
+  source: zod.string().nullish(),
+});
+
+export const UpdateTaskResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  departmentId: zod.string().nullish(),
+  title: zod.string(),
+  description: zod.string().nullish(),
+  status: zod.enum(["todo", "in_progress", "done", "parking_lot"]),
+  priority: zod.enum(["low", "medium", "high"]),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  previousStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  currentStatus: zod
+    .union([
+      zod.literal("completed"),
+      zod.literal("in_progress"),
+      zod.literal("pending"),
+      zod.literal("delayed"),
+      zod.literal("yet_to_start"),
+      zod.literal(null),
+    ])
+    .nullish(),
+  picUserId: zod.string().nullish(),
+  remarks: zod.string().nullish(),
+  closureDueDate: zod.coerce.date().nullish(),
+  completedAt: zod.coerce.date().nullish(),
+  parentTaskId: zod.string().nullish(),
+  source: zod.string().nullish(),
+});
+
+/**
+ * @summary Delete a task
+ */
+export const DeleteTaskParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const DeleteTaskResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Get task statistics summary for the user
+ */
+export const GetTaskStatsResponse = zod.object({
+  total: zod.number(),
+  todo: zod.number(),
+  in_progress: zod.number(),
+  done: zod.number(),
+  parking_lot: zod.number(),
+  high_priority: zod.number(),
+});

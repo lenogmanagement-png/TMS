@@ -1,0 +1,34 @@
+[
+  {
+    "id": "a1b2c3d4-0001-4000-8000-000000000001",
+    "position": 1,
+    "filepath": "src/pages/slides/TitleSlide.tsx",
+    "title": "Org Chart Circle Morph",
+    "description": "Title slide — Org Chart focus animation overview",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-0002-4000-8000-000000000002",
+    "position": 2,
+    "filepath": "src/pages/slides/DefaultState.tsx",
+    "title": "Default State",
+    "description": "All five satellites at equal angles on the orbit ring",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-0003-4000-8000-000000000003",
+    "position": 3,
+    "filepath": "src/pages/slides/FocusedState.tsx",
+    "title": "Focused State",
+    "description": "Selected satellite rises to 12 o'clock above center",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-0004-4000-8000-000000000004",
+    "position": 4,
+    "filepath": "src/pages/slides/InteractionRules.tsx",
+    "title": "Interaction Rules",
+    "description": "Three click behaviours — focus, reset, and edit mode",
+    "speakerNotes": ""
+  }
+]

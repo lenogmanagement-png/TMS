@@ -1,0 +1,7 @@
+# Build output
+dist/
+
+# Playwright transient outputs (baselines in e2e/snapshots/ ARE committed)
+test-results/
+e2e/report/
+playwright-report/

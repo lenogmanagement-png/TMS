@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Lenog Task Management System"
+description = "A full internal task management system for organizing work, tracking ownership and deadlines, monitoring progress, and managing operational access."
+version = "1.0.0"
+id = "artifacts/lenog-task-manager"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18238
+
+[services.development]
+run = "pnpm --filter @workspace/lenog-task-manager run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lenog-task-manager", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/lenog-task-manager/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18238"
+BASE_PATH = "/"
