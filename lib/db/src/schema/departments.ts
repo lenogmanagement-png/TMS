@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, varchar, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, varchar, boolean, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { usersTable } from "./auth";
 
@@ -9,7 +9,7 @@ export const departmentsTable = pgTable("departments", {
   userId: varchar("user_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
-  parentId: varchar("parent_id").references((): ReturnType<typeof varchar> => departmentsTable.id, {
+  parentId: varchar("parent_id").references((): AnyPgColumn => departmentsTable.id, {
     onDelete: "cascade",
   }),
   name: varchar("name", { length: 200 }).notNull(),
