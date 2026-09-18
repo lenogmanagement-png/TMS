@@ -13,8 +13,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import logoImg from "@assets/image_1785910827473.png";
 import { AccessRequestPopup } from "@/components/AccessRequestPopup";
 
-// Lenog Operating System home (staff SSO portal).
-const LENOG_PORTAL_URL = "https://lenog-operating-system.replit.app/app";
+// Lenog Operating System home (staff SSO portal). Override with VITE_SSO_PORTAL_URL.
+const LENOG_PORTAL_URL =
+  import.meta.env.VITE_SSO_PORTAL_URL ?? "https://lenog-operating-system.replit.app/app";
 
 type AppNotification = {
   id: string;

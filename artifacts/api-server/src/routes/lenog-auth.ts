@@ -11,9 +11,13 @@ import {
 
 // "Sign in with Lenog" — Lenog Operating System is the staff SSO hub (OIDC provider).
 // Configured entirely through Replit Secrets; the routes answer 503 until they are set.
-// Lenog only issues codes to users the superadmin granted TMS access, so that grant
-// is the approval: TMS creates/activates accounts itself but keeps its own
-// rejected/disabled blocks and never takes roles from the token.
+// Lenog only issues codes to users the superadmin granted access to THIS system, so
+// that grant is the approval: we create/activate accounts ourselves but keep our own
+// rejected/disabled blocks and never take roles from the token.
+//
+// NOTE: this deployment is a separate second instance, distinct from the original
+// Task Management System at lenogtms.replit.app. It gets its own Lenog Client ID,
+// its own access list and its own redirect URIs - never reuse that registration's.
 
 const LENOG_STATE_TTL = 10 * 60 * 1000; // 10 minutes
 // Lenog removes access centrally, so sessions it starts must end within 1 day.
@@ -30,10 +34,12 @@ type LenogSettings = {
 };
 
 function getLenogSettings(): LenogSettings | null {
-  const issuer = process.env.LENOG_ISSUER_URL;
-  const clientId = process.env.LENOG_CLIENT_ID;
-  const clientSecret = process.env.LENOG_CLIENT_SECRET;
-  const redirectUri = process.env.LENOG_REDIRECT_URI;
+  const issuer = process.env.SSO_ISSUER;
+  const clientId = process.env.SSO_CLIENT_ID;
+  const clientSecret = process.env.SSO_CLIENT_SECRET;
+  // Always explicit, never derived from the request host: behind Replit's proxy
+  // req.protocol reports http, and Lenog rejects a http:// redirect_uri outright.
+  const redirectUri = process.env.SSO_REDIRECT_URI;
   if (!issuer || !clientId || !clientSecret || !redirectUri) return null;
   return { issuer, clientId, clientSecret, redirectUri };
 }
