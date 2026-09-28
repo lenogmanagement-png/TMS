@@ -32,6 +32,9 @@ import {
 
 type APRemark = { text: string; createdAt: string };
 
+const PRIORITIES = ["High", "Medium", "Low"] as const;
+type Priority = (typeof PRIORITIES)[number];
+
 type APRow = {
   id: string;
   apId: string;
@@ -39,12 +42,13 @@ type APRow = {
   description: string;
   assignee: string;     // user ID
   dueDate: string;      // YYYY-MM-DD
+  priority: Priority;
   weightage: number;
   progress: number;
   remarks: APRemark[];
 };
 
-type SortField = keyof Pick<APRow, "apId" | "okrId" | "description" | "assignee" | "dueDate" | "weightage" | "progress">;
+type SortField = keyof Pick<APRow, "apId" | "okrId" | "description" | "assignee" | "dueDate" | "priority" | "weightage" | "progress">;
 type SortDir = "asc" | "desc";
 type ApiUser = { id: string; name?: string | null; email?: string | null };
 
@@ -55,6 +59,7 @@ const COLUMNS: { label: string; field: SortField | null; align?: "center" }[] = 
   { label: "OKR ID",                   field: "okrId" },
   { label: "Action Plan Description",  field: "description" },
   { label: "Due Date",                 field: "dueDate" },
+  { label: "Priority",                 field: "priority",  align: "center" },
   { label: "Assignee",                 field: "assignee",  align: "center" },
   { label: "Weightage",                field: "weightage", align: "center" },
   { label: "Progress (%)",             field: "progress",  align: "center" },
@@ -62,7 +67,7 @@ const COLUMNS: { label: string; field: SortField | null; align?: "center" }[] = 
   { label: "Actions",                  field: null,        align: "center" },
 ];
 
-const AP_COL_WIDTHS = [90, 90, 260, 50, 50, 50, 130, 250, 100];
+const AP_COL_WIDTHS = [90, 90, 260, 50, 90, 50, 50, 130, 250, 100];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -71,6 +76,29 @@ function progressColor(p: number) {
   if (p >= 50) return "bg-brand-500";
   if (p >= 25) return "bg-amber-400";
   return "bg-red-400";
+}
+
+/** Badge styling per priority (light + dark). */
+const PRIORITY_BADGE: Record<Priority, string> = {
+  High:   "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-900/50",
+  Medium: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-900/50",
+  Low:    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-900/50",
+};
+
+const PRIORITY_DOT: Record<Priority, string> = {
+  High:   "bg-red-500",
+  Medium: "bg-amber-400",
+  Low:    "bg-emerald-500",
+};
+
+/** Sort weight — High sorts above Medium above Low (never alphabetically). */
+const PRIORITY_RANK: Record<Priority, number> = { Low: 1, Medium: 2, High: 3 };
+
+/** Coerces any stored / imported value to a valid Priority; defaults to Medium
+ *  so rows saved before this column existed still render. */
+function normalizePriority(v: unknown): Priority {
+  const s = String(v ?? "").trim().toLowerCase();
+  return PRIORITIES.find((p) => p.toLowerCase() === s) ?? "Medium";
 }
 
 function nextAPNumForAbbr(allRows: APRow[], abbr: string, batchHighest = 0): number {
@@ -104,6 +132,7 @@ const rowSchema = z.object({
   description: z.string().min(1, "Description is required"),
   assignee:    z.string().min(1, "Assignee is required"),
   dueDate:     z.string().min(1, "Due date is required"),
+  priority:    z.enum(PRIORITIES),
   weightage:   z.coerce.number().min(0, "Min 0").max(100, "Max 100"),
   progress:    z.coerce.number().min(0, "Min 0").max(100, "Max 100"),
 });
@@ -118,6 +147,7 @@ function loadRows(): APRow[] {
     const parsed = JSON.parse(s) as Array<APRow & { remarks?: unknown }>;
     return parsed.map((r) => ({
       ...r,
+      priority: normalizePriority((r as { priority?: unknown }).priority),
       remarks: Array.isArray(r.remarks) ? (r.remarks as APRemark[]) : [],
     }));
   } catch { return []; }
@@ -238,6 +268,41 @@ function ApAssigneeCombobox({ value, users, deptLabel, onChange, compact }: {
   );
 }
 
+// ── Priority cell (inline editable badge) ─────────────────────────────────────
+
+function ApPriorityCell({ value, onChange }: { value: Priority; onChange: (p: Priority) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title="Click to change priority"
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-opacity hover:opacity-80 focus:outline-none ${PRIORITY_BADGE[value]}`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${PRIORITY_DOT[value]}`} />
+          {value}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-32 p-1" align="center">
+        {PRIORITIES.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => { onChange(p); setOpen(false); }}
+            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs cursor-pointer transition-colors hover:bg-slate-100 dark:hover:bg-slate-700 ${
+              p === value ? "font-semibold text-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-400"
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${PRIORITY_DOT[p]}`} />
+            {p}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function ActionPlan() {
@@ -252,6 +317,7 @@ export default function ActionPlan() {
   const [filterOkrId, setFilterOkrId]   = useState("__all__");
   const [filterAssignee, setFilterAssignee] = useState("__all__");
   const [filterStatus, setFilterStatus] = useState("__all__");
+  const [filterPriority, setFilterPriority] = useState("__all__");
   const [filterDept, setFilterDept]     = useState("__all__");
   const [pageSize, setPageSize]         = useState(25);
   const [currentPage, setCurrentPage]   = useState(1);
@@ -404,6 +470,9 @@ export default function ActionPlan() {
   const sorted = [...rows].sort((a, b) => {
     if (!sortField) return 0;
     const dir = sortDir === "asc" ? 1 : -1;
+    if (sortField === "priority") {
+      return dir * (PRIORITY_RANK[normalizePriority(a.priority)] - PRIORITY_RANK[normalizePriority(b.priority)]);
+    }
     if (sortField === "assignee") {
       const an = userName(a.assignee).toLowerCase();
       const bn = userName(b.assignee).toLowerCase();
@@ -420,6 +489,7 @@ export default function ActionPlan() {
     if (filterAssignee !== "__all__" && r.assignee !== filterAssignee) return false;
     if (filterStatus === "completed" && r.progress < 100) return false;
     if (filterStatus === "pending" && r.progress >= 100) return false;
+    if (filterPriority !== "__all__" && normalizePriority(r.priority) !== filterPriority) return false;
     if (filterDept !== "__all__") {
       const abbr = getApAbbr(r.okrId);
       const dept = departments.find((d) => d.dctAbbreviation?.toUpperCase() === abbr.toUpperCase() && !d.parentId);
@@ -447,12 +517,12 @@ export default function ActionPlan() {
       .filter((n): n is string => n !== null)
   )].sort();
 
-  const hasActiveFilter = filterOkrId !== "__all__" || filterAssignee !== "__all__" || filterStatus !== "__all__" || filterDept !== "__all__";
+  const hasActiveFilter = filterOkrId !== "__all__" || filterAssignee !== "__all__" || filterStatus !== "__all__" || filterPriority !== "__all__" || filterDept !== "__all__";
 
-  function clearFilters() { setFilterOkrId("__all__"); setFilterAssignee("__all__"); setFilterStatus("__all__"); setFilterDept("__all__"); setCurrentPage(1); }
+  function clearFilters() { setFilterOkrId("__all__"); setFilterAssignee("__all__"); setFilterStatus("__all__"); setFilterPriority("__all__"); setFilterDept("__all__"); setCurrentPage(1); }
 
   // Reset to page 1 whenever filters / search / sort change
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, filterOkrId, filterAssignee, filterStatus, filterDept, sortField, sortDir]);
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, filterOkrId, filterAssignee, filterStatus, filterPriority, filterDept, sortField, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage   = Math.min(currentPage, totalPages);
@@ -521,9 +591,9 @@ export default function ActionPlan() {
   }
 
   function downloadAPTemplate() {
-    const headers = ["okrId", "description", "assignee", "dueDate", "weightage", "progress"];
-    const note    = ["# okrId must match an existing OKR ID; assignee optional (email); dueDate optional (YYYY-MM-DD); weightage 0–100", "", "", "", "", ""];
-    const sample  = ["OPS-OKR-001", "Conduct monthly review meeting", "manager@example.com", "2026-09-30", "30", "0"];
+    const headers = ["okrId", "description", "assignee", "dueDate", "priority", "weightage", "progress"];
+    const note    = ["# okrId must match an existing OKR ID; assignee optional (email); dueDate optional (YYYY-MM-DD); priority optional (High/Medium/Low, defaults Medium); weightage 0–100", "", "", "", "", "", ""];
+    const sample  = ["OPS-OKR-001", "Conduct monthly review meeting", "manager@example.com", "2026-09-30", "Medium", "30", "0"];
     const csv = [headers, note, sample].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -560,7 +630,7 @@ export default function ActionPlan() {
       if (u.name)  nameToId[u.name.toLowerCase()]   = u.id;
     }
 
-    type ParsedRow = { rowNum: number; okrId: string; description: string; assigneeId: string; dueDate: string; weightage: number; progress: number };
+    type ParsedRow = { rowNum: number; okrId: string; description: string; assigneeId: string; dueDate: string; priority: Priority; weightage: number; progress: number };
     const validRows: ParsedRow[] = [];
     const rowResults: BulkRowResult[] = [];
     const total = dataLines.length;
@@ -577,6 +647,7 @@ export default function ActionPlan() {
       const description  = col(cells, "description");
       const assigneeRaw  = col(cells, "assignee");
       const dueDate      = col(cells, "duedate");
+      const priorityRaw  = col(cells, "priority");
       const weightageRaw = col(cells, "weightage");
       const progressRaw  = col(cells, "progress");
       const weightage    = parseFloat(weightageRaw);
@@ -596,6 +667,10 @@ export default function ActionPlan() {
 
       if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate))  rowErrors.push(`dueDate "${dueDate}" must be in YYYY-MM-DD format`);
 
+      const priority = normalizePriority(priorityRaw);
+      if (priorityRaw && !PRIORITIES.some((p) => p.toLowerCase() === priorityRaw.toLowerCase()))
+        rowErrors.push(`priority "${priorityRaw}" is invalid — must be High, Medium or Low`);
+
       if (!weightageRaw)                                    rowErrors.push("weightage is required");
       else if (isNaN(weightage) || weightage < 0 || weightage > 100)
         rowErrors.push(`weightage "${weightageRaw}" is invalid — must be 0–100`);
@@ -606,7 +681,7 @@ export default function ActionPlan() {
       if (rowErrors.length > 0) {
         rowResults.push({ rowNum, okrId, description, status: "failed", error: rowErrors.join("; ") });
       } else {
-        validRows.push({ rowNum, okrId, description, assigneeId, dueDate, weightage, progress });
+        validRows.push({ rowNum, okrId, description, assigneeId, dueDate, priority, weightage, progress });
         rowResults.push({ rowNum, okrId, description, status: "complete" });
       }
 
@@ -628,6 +703,7 @@ export default function ActionPlan() {
         description: r.description,
         assignee:    r.assigneeId,
         dueDate:     r.dueDate,
+        priority:    r.priority,
         weightage:   r.weightage,
         progress:    r.progress,
         _parsed:     true as const,
@@ -669,10 +745,10 @@ export default function ActionPlan() {
     register: addReg, handleSubmit: addSubmit, reset: addReset,
     setValue: addSet, watch: addWatch,
     formState: { errors: addErr },
-  } = useForm<RowForm>({ resolver: makeResolver(rowSchema), defaultValues: { weightage: 0, progress: 0 } });
+  } = useForm<RowForm>({ resolver: makeResolver(rowSchema), defaultValues: { priority: "Medium", weightage: 0, progress: 0 } });
 
   function openAdd() {
-    addReset({ okrId: "", description: "", assignee: "", dueDate: "", weightage: 0, progress: 0 });
+    addReset({ okrId: "", description: "", assignee: "", dueDate: "", priority: "Medium", weightage: 0, progress: 0 });
     loadSelects();
     setAddOpen(true);
   }
@@ -689,6 +765,7 @@ export default function ActionPlan() {
         description: data.description,
         assignee:    data.assignee,
         dueDate:     data.dueDate,
+        priority:    data.priority,
         weightage:   data.weightage,
         progress:    data.progress,
       },
@@ -705,7 +782,7 @@ export default function ActionPlan() {
   } = useForm<RowForm>({ resolver: makeResolver(rowSchema) });
 
   function openEdit(row: APRow) {
-    editReset({ okrId: row.okrId, description: row.description, assignee: row.assignee, dueDate: row.dueDate, weightage: row.weightage, progress: row.progress });
+    editReset({ okrId: row.okrId, description: row.description, assignee: row.assignee, dueDate: row.dueDate, priority: normalizePriority(row.priority), weightage: row.weightage, progress: row.progress });
     loadSelects();
     setEditRow(row);
   }
@@ -725,6 +802,7 @@ export default function ActionPlan() {
       "Action Plan Description":  r.description,
       "Assignee":                 userName(r.assignee),
       "Due Date":                 r.dueDate,
+      "Priority":                 normalizePriority(r.priority),
       "Weightage (%)":            r.weightage,
       "Progress (%)":             r.progress,
       "Remarks":                  (r.remarks ?? []).map((rk) => rk.text).join(" | "),
@@ -827,6 +905,7 @@ export default function ActionPlan() {
                           { col: "description", required: true,  desc: "The action plan description.", allowed: "freetext" },
                           { col: "assignee",    required: false, desc: "The email of the user responsible for this action plan. Leave blank to leave unassigned.", allowed: userEmails as string[] },
                           { col: "dueDate",     required: false, desc: "Target completion date in YYYY-MM-DD format (YYYY-MM-DD). Leave blank if no due date.", allowed: "date" },
+                          { col: "priority",    required: false, desc: "Action plan priority. Defaults to Medium if omitted.", allowed: [...PRIORITIES] },
                           { col: "weightage",   required: true,  desc: "Percentage weighting. Must be a number between 0 and 100.", allowed: "number" },
                           { col: "progress",    required: false, desc: "Current completion percentage. Defaults to 0 if omitted.", allowed: "number" },
                         ];
@@ -1114,7 +1193,7 @@ export default function ActionPlan() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Weightage (%) <span className="text-red-500">*</span></Label>
                 <Input {...addReg("weightage")} type="number" min={0} max={100} placeholder="0–100" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
@@ -1124,6 +1203,23 @@ export default function ActionPlan() {
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Progress (%)</Label>
                 <Input {...addReg("progress")} type="number" min={0} max={100} placeholder="0–100" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
                 {addErr.progress && <p className="text-xs text-red-500">{addErr.progress.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Priority <span className="text-red-500">*</span></Label>
+                <Select value={addWatch("priority") || "Medium"} onValueChange={(v) => addSet("priority", v as Priority, { shouldValidate: true })}>
+                  <SelectTrigger className="h-9 text-sm border-slate-200 dark:border-slate-700 focus:ring-brand-400"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PRIORITIES.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        <span className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${PRIORITY_DOT[p]}`} />
+                          {p}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {addErr.priority && <p className="text-xs text-red-500">{addErr.priority.message}</p>}
               </div>
             </div>
 
@@ -1180,7 +1276,7 @@ export default function ActionPlan() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Weightage (%) <span className="text-red-500">*</span></Label>
                 <Input {...editReg("weightage")} type="number" min={0} max={100} className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
@@ -1190,6 +1286,23 @@ export default function ActionPlan() {
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Progress (%)</Label>
                 <Input {...editReg("progress")} type="number" min={0} max={100} className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
                 {editErr.progress && <p className="text-xs text-red-500">{editErr.progress.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Priority <span className="text-red-500">*</span></Label>
+                <Select value={editWatch("priority") || "Medium"} onValueChange={(v) => editSet("priority", v as Priority, { shouldValidate: true })}>
+                  <SelectTrigger className="h-9 text-sm border-slate-200 dark:border-slate-700 focus:ring-brand-400"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PRIORITIES.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        <span className="flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${PRIORITY_DOT[p]}`} />
+                          {p}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {editErr.priority && <p className="text-xs text-red-500">{editErr.priority.message}</p>}
               </div>
             </div>
 
@@ -1588,6 +1701,23 @@ export default function ActionPlan() {
           </SelectContent>
         </Select>
 
+        <Select value={filterPriority} onValueChange={setFilterPriority}>
+          <SelectTrigger className="h-7 text-xs w-32 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
+            <SelectValue placeholder="Priority" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All Priorities</SelectItem>
+            {PRIORITIES.map((p) => (
+              <SelectItem key={p} value={p}>
+                <span className="flex items-center gap-2">
+                  <span className={`w-2 h-2 rounded-full ${PRIORITY_DOT[p]}`} />
+                  {p}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Select value={filterDept} onValueChange={setFilterDept}>
           <SelectTrigger className="h-7 text-xs w-44 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
             <SelectValue placeholder="Department" />
@@ -1716,6 +1846,13 @@ export default function ActionPlan() {
                   {row.dueDate
                     ? new Date(row.dueDate + "T00:00:00").toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
                     : "—"}
+                </td>
+                {/* Priority */}
+                <td className="px-4 py-3 text-center whitespace-nowrap overflow-hidden">
+                  <ApPriorityCell
+                    value={normalizePriority(row.priority)}
+                    onChange={(p) => setRows((prev) => prev.map((r) => r.id === row.id ? { ...r, priority: p } : r))}
+                  />
                 </td>
                 {/* Assignee */}
                 <td className="px-4 py-3 whitespace-nowrap overflow-hidden text-center">
