@@ -38,14 +38,16 @@ type MeetingSession = {
   parking: PLArchiveRecord[];
 };
 
-async function fetchAttendance(): Promise<{ records: AttendanceRecord[] }> {
-  const res = await fetch("/api/attendance?source=meeting_tracker", { credentials: "include" });
+type ArchiveSource = "meeting_tracker" | "parking_lot";
+
+async function fetchAttendance(source: ArchiveSource): Promise<{ records: AttendanceRecord[] }> {
+  const res = await fetch(`/api/attendance?source=${source}`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch attendance");
   return res.json();
 }
 
-async function fetchPLArchive(): Promise<{ records: PLArchiveRecord[] }> {
-  const res = await fetch("/api/parking-lot-archive?source=meeting_tracker", { credentials: "include" });
+async function fetchPLArchive(source: ArchiveSource): Promise<{ records: PLArchiveRecord[] }> {
+  const res = await fetch(`/api/parking-lot-archive?source=${source}`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch archive");
   return res.json();
 }
@@ -93,13 +95,17 @@ function buildSessions(
     map.get(r.sessionId)!.parking.push(r);
   }
 
-  // Merge sessions that are within 2 minutes of each other — handles historical records
-  // that were created before the shared-sessionId fix (each API call had its own UUID).
+  // Pair historical attendance-only and parking-only records saved separately.
+  // Completed sessions with shared IDs remain separate, even when closed close together.
   const byTime = Array.from(map.values()).sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
   const merged: MeetingSession[] = [];
   for (const session of byTime) {
     const prev = merged[merged.length - 1];
-    if (prev && session.timestamp.getTime() - prev.timestamp.getTime() <= 15 * 1000) {
+    const complementary = prev && (
+      (prev.attendance.length === 0 && session.parking.length === 0) ||
+      (prev.parking.length === 0 && session.attendance.length === 0)
+    );
+    if (prev && complementary && session.timestamp.getTime() - prev.timestamp.getTime() <= 15 * 1000) {
       prev.attendance.push(...session.attendance);
       prev.parking.push(...session.parking);
     } else {
@@ -154,7 +160,7 @@ function AttendanceTable({ rows }: { rows: AttendanceRecord[] }) {
   );
 }
 
-function PLTable({ rows }: { rows: PLArchiveRecord[] }) {
+function PLTable({ rows, allowRevert }: { rows: PLArchiveRecord[]; allowRevert: boolean }) {
   const queryClient = useQueryClient();
   const [revertingId, setRevertingId] = useState<string | null>(null);
   const sorted = [...rows].sort((a, b) => a.title.localeCompare(b.title));
@@ -178,7 +184,7 @@ function PLTable({ rows }: { rows: PLArchiveRecord[] }) {
       <table className="w-full text-sm border-separate border-spacing-0">
         <thead>
           <tr className="bg-slate-50 dark:bg-slate-900">
-            {["Title", "Description", "Requested By", "Priority", "Department", "Sub-department", "Action"].map((h) => (
+            {["Title", "Description", "Requested By", "Priority", "Department", "Sub-department", ...(allowRevert ? ["Action"] : [])].map((h) => (
               <th key={h} className="text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide px-4 py-2 border-b border-slate-200 dark:border-slate-700 first:rounded-tl-lg last:rounded-tr-lg">{h}</th>
             ))}
           </tr>
@@ -198,7 +204,7 @@ function PLTable({ rows }: { rows: PLArchiveRecord[] }) {
               </td>
               <td className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/50 text-slate-600 dark:text-slate-400">{r.department || "—"}</td>
               <td className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/50 text-slate-600 dark:text-slate-400">{r.subDepartment || "—"}</td>
-              <td className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/50">
+              {allowRevert && <td className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/50">
                 <button
                   type="button"
                   disabled={revertingId === r.id}
@@ -208,7 +214,7 @@ function PLTable({ rows }: { rows: PLArchiveRecord[] }) {
                   <RotateCcw size={11} className={revertingId === r.id ? "animate-spin" : ""} />
                   {revertingId === r.id ? "Reverting…" : "Revert"}
                 </button>
-              </td>
+              </td>}
             </tr>
           ))}
         </tbody>
@@ -217,9 +223,9 @@ function PLTable({ rows }: { rows: PLArchiveRecord[] }) {
   );
 }
 
-function SessionCard({ session, index }: { session: MeetingSession; index: number }) {
+function SessionCard({ session, index, allowRevert }: { session: MeetingSession; index: number; allowRevert: boolean }) {
   const [open, setOpen] = useState(index === 0);
-  const [section, setSection] = useState<"attendance" | "parking">("attendance");
+  const [section, setSection] = useState<"attendance" | "parking">(session.attendance.length > 0 ? "attendance" : "parking");
 
   const attCount = session.attendance.length;
   const plCount  = session.parking.length;
@@ -285,7 +291,7 @@ function SessionCard({ session, index }: { session: MeetingSession; index: numbe
             )}
             {section === "parking" && (
               plCount > 0
-                ? <PLTable rows={session.parking} />
+                ? <PLTable rows={session.parking} allowRevert={allowRevert} />
                 : <p className="text-sm text-slate-400 text-center py-6">No parking lot items for this session.</p>
             )}
           </div>
@@ -295,18 +301,29 @@ function SessionCard({ session, index }: { session: MeetingSession; index: numbe
   );
 }
 
-export default function ArchiveManagementAttendancePL() {
-  const { data: attData, isLoading: attLoading } = useQuery({
-    queryKey: ["archive-attendance"],
-    queryFn: fetchAttendance,
+export function MeetingArchiveContent({
+  source,
+  title,
+  description,
+  allowRevert = true,
+}: {
+  source: ArchiveSource;
+  title: string;
+  description: string;
+  allowRevert?: boolean;
+}) {
+  const attendanceQuery = useQuery({
+    queryKey: ["archive-attendance", source],
+    queryFn: () => fetchAttendance(source),
   });
-  const { data: plData, isLoading: plLoading } = useQuery({
-    queryKey: ["archive-pl"],
-    queryFn: fetchPLArchive,
+  const parkingQuery = useQuery({
+    queryKey: ["archive-pl", source],
+    queryFn: () => fetchPLArchive(source),
   });
 
-  const isLoading = attLoading || plLoading;
-  const sessions  = buildSessions(attData?.records ?? [], plData?.records ?? []);
+  const isLoading = attendanceQuery.isLoading || parkingQuery.isLoading;
+  const error = attendanceQuery.error ?? parkingQuery.error;
+  const sessions = buildSessions(attendanceQuery.data?.records ?? [], parkingQuery.data?.records ?? []);
 
   return (
     <div className="space-y-6 pb-8">
@@ -316,8 +333,8 @@ export default function ArchiveManagementAttendancePL() {
           <HiCalendarDays size={24} />
         </div>
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Archive — Attendance &amp; PL</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 font-medium mt-0.5">Archived attendance and parking lot records from meetings</p>
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">{title}</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 font-medium mt-0.5">{description}</p>
         </div>
       </div>
 
@@ -326,6 +343,11 @@ export default function ArchiveManagementAttendancePL() {
         <div className="flex flex-col items-center justify-center py-24 text-slate-400 gap-3">
           <div className="w-6 h-6 border-2 border-brand-400 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm">Loading records…</p>
+        </div>
+      ) : error ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+          <p>Could not load meeting records. Please try again.</p>
+          <button type="button" className="mt-2 font-semibold underline underline-offset-4" onClick={() => { void attendanceQuery.refetch(); void parkingQuery.refetch(); }}>Try again</button>
         </div>
       ) : sessions.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-slate-400 gap-3">
@@ -336,10 +358,20 @@ export default function ArchiveManagementAttendancePL() {
       ) : (
         <div className="space-y-3">
           {sessions.map((session, i) => (
-            <SessionCard key={session.sessionId} session={session} index={i} />
+            <SessionCard key={session.sessionId} session={session} index={i} allowRevert={allowRevert} />
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+export default function ArchiveManagementAttendancePL() {
+  return (
+    <MeetingArchiveContent
+      source="meeting_tracker"
+      title="Archive — Attendance & PL"
+      description="Archived attendance and parking lot records from meetings"
+    />
   );
 }

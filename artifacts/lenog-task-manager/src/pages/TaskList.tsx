@@ -122,6 +122,20 @@ function fmtDate(d: Date | string | null | undefined): string {
   return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+function startOfToday() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function isOverdue(task: { dueDate?: string | null; previousStatus?: string | null; currentStatus?: string | null }, today: Date) {
+  if (!task.dueDate || (task.previousStatus === "completed" && task.currentStatus === "completed")) return false;
+  const due = new Date(task.dueDate);
+  if (Number.isNaN(due.getTime())) return false;
+  // Use the same calendar date displayed in the Due Date input, including ISO dates from the API.
+  const dueDay = new Date(due.getUTCFullYear(), due.getUTCMonth(), due.getUTCDate());
+  return dueDay < today;
+}
+
 const HEADERS = ["Timestamp", "Description", "Assignee", "Priority", "Department", "Sub-department", "Previous Status", "Current Status", "Due Date", "Remark", "Actions"];
 const HEADER_FIELDS = ["createdAt", "title", "pic", "priority", "department", "subDepartment", "previousStatus", "currentStatus", "dueDate", null, null];
 const FR_WEIGHTS = [1, 2, 1, 1, 1.5, 1.5, 1.2, 1.2, 1.2, 1.5, 0.7];
@@ -218,6 +232,20 @@ function AssigneeCombobox({ value, picName, picImageUrl, outOfDept, users, onCha
 }
 
 export default function TaskList() {
+  const [today, setToday] = useState(startOfToday);
+  useEffect(() => {
+    const refreshDay = () => {
+      const next = startOfToday();
+      setToday((previous) => previous.getTime() === next.getTime() ? previous : next);
+    };
+    const interval = window.setInterval(refreshDay, 60_000);
+    window.addEventListener("focus", refreshDay);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshDay);
+    };
+  }, []);
+
   const { data: authData } = useGetCurrentAuthUser();
   const currentUser = authData?.user ?? null;
   const { data, isLoading } = useListTasks();
@@ -1680,6 +1708,10 @@ export default function TaskList() {
                   : okrRows.map((r) => r.okrId);
                 const picName = task.picUserId ? (userMap.get(task.picUserId) ?? "—") : null;
                 const picOutOfDept = task.picUserId != null && !validPicUsers.some((u) => u.id === task.picUserId);
+                const overdue = isOverdue(task, today);
+                const rowBackground = overdue
+                  ? "bg-red-100 hover:bg-red-200 dark:bg-red-900/40 dark:hover:bg-red-900/60"
+                  : "hover:bg-brand-50/40";
 
                 return viewMode === "summarize" ? (
                   <motion.li
@@ -1688,9 +1720,10 @@ export default function TaskList() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, x: -16 }}
                     transition={{ delay: i * 0.04 }}
-                    className="grid items-center px-5 py-3 hover:bg-brand-50/40 transition-colors gap-4"
+                    className={`grid items-center px-5 py-3 transition-colors gap-4 ${rowBackground}`}
                     style={{ gridTemplateColumns: summarizeGridTemplate }}
                     data-testid={`task-card-${task.id}`}
+                    data-overdue={overdue}
                   >
                     <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
                       {new Date(task.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
@@ -1785,9 +1818,10 @@ export default function TaskList() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, x: -16 }}
                     transition={{ delay: i * 0.04 }}
-                    className="group grid items-center px-5 py-3.5 hover:bg-brand-50/40 transition-colors gap-4"
+                    className={`group grid items-center px-5 py-3.5 transition-colors gap-4 ${rowBackground}`}
                     style={{ gridTemplateColumns: gridTemplate + (batchSelectMode ? " 40px" : "") }}
                     data-testid={`task-card-${task.id}`}
+                    data-overdue={overdue}
                   >
                     <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
                       {new Date(task.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}

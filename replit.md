@@ -10,6 +10,7 @@ _Replace the heading above with the project's name, and this line with one sente
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
+- Optional secret: `DEV_LOGIN_CODE` — set a private, hard-to-guess code once in Replit Secrets, then restart the app. Developer sign in and `/dev-login` stay accessible in both frontends; the form submits directly to the API without an availability check. Reuse the same configured code for every sign-in, including after logout or a one-hour Super Admin session expires. The code stays valid until the secret changes; an unset secret prevents authentication. Changing or removing the secret revokes existing developer sessions after restart. The code is checked only by the API server and must never use a `VITE_` prefix.
 
 ## Stack
 

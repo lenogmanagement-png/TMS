@@ -286,7 +286,7 @@ export default function ParkingLot() {
       });
 
       const unchecked = filteredParkedTasks.filter((t) => !checkedTasks[t.id]);
-      const parkingEntries = unchecked.map((task) => {
+      const parkingEntries = filteredParkedTasks.map((task) => {
         const { parentName, subName } = getDeptDisplay(task.departmentId);
         return {
           taskId: task.id,
@@ -303,21 +303,27 @@ export default function ParkingLot() {
       // 3. Move checked parking lot items to Master List
       const checked = filteredParkedTasks.filter((t) => checkedTasks[t.id]);
 
-      const requests: Promise<Response>[] = [];
+      const closureSessionId = crypto.randomUUID();
+      const archiveRequests: Promise<Response>[] = [];
       if (attendanceEntries.length > 0) {
-        requests.push(fetch("/api/attendance", {
+        archiveRequests.push(fetch("/api/attendance", {
           method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ entries: attendanceEntries, source: "parking_lot" }),
+          body: JSON.stringify({ entries: attendanceEntries, source: "parking_lot", sessionId: closureSessionId }),
         }));
       }
       if (parkingEntries.length > 0) {
-        requests.push(fetch("/api/parking-lot-archive", {
+        archiveRequests.push(fetch("/api/parking-lot-archive", {
           method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ entries: parkingEntries, source: "parking_lot" }),
+          body: JSON.stringify({ entries: parkingEntries, source: "parking_lot", sessionId: closureSessionId }),
         }));
       }
+      // Save the complete meeting snapshot before moving or deleting live items.
+      const archived = await Promise.all(archiveRequests);
+      if (archived.some((response) => !response.ok)) throw new Error("Could not archive the meeting");
+
+      const requests: Promise<Response>[] = [];
       for (const task of checked) {
         requests.push(fetch(`/api/tasks/${task.id}`, {
           method: "PATCH", credentials: "include",
@@ -336,8 +342,12 @@ export default function ParkingLot() {
 
       queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["archive-attendance", "parking_lot"] });
+      queryClient.invalidateQueries({ queryKey: ["archive-pl", "parking_lot"] });
+      queryClient.invalidateQueries({ queryKey: ["archive-attendance-pl"] });
+      queryClient.invalidateQueries({ queryKey: ["parking-lot-archive"] });
 
-      toast({ title: "Meeting closed and records saved" });
+      toast({ title: "Meeting closed and records saved", description: "View the meeting in Meeting → Meeting Archive." });
       setAttendance({});
       setCheckedTasks({});
     } catch {

@@ -10,6 +10,7 @@ import { rehydratePendingKeys } from "@/lib/strategic-storage";
 
 import LandingPage from "@/pages/LandingPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
+import DevLoginPage from "@/pages/DevLoginPage";
 import Dashboard from "@/pages/Dashboard";
 import TaskList from "@/pages/TaskList";
 import TaskDetail from "@/pages/TaskDetail";
@@ -18,8 +19,7 @@ import Department from "@/pages/Department";
 import UsersPage from "@/pages/Users";
 import UsersPermission from "@/pages/UsersPermission";
 import ArchivePage from "@/pages/Archive";
-import ArchiveAttendance from "@/pages/ArchiveAttendance";
-import ArchiveParkingLot from "@/pages/ArchiveParkingLot";
+import MeetingArchive from "@/pages/MeetingArchive";
 import ArchiveMasterList from "@/pages/ArchiveMasterList";
 import RoleAccess from "@/pages/RoleAccess";
 import RoleSuperAdmin from "@/pages/RoleSuperAdmin";
@@ -179,6 +179,7 @@ function Router() {
     <Switch>
       <Route path="/" component={LandingPage} />
       <Route path="/reset-password" component={ResetPasswordPage} />
+      <Route path="/dev-login" component={DevLoginPage} />
       <Route path="/dashboard">
         {() => <ProtectedRoute component={Dashboard} section="dashboard" />}
       </Route>
@@ -192,13 +193,25 @@ function Router() {
         {() => <ProtectedRoute component={ParkingLot} section="parking_lot" />}
       </Route>
       <Route path="/strategic-management">
+        {() => <Redirect to="/strategic-goal-tracker" />}
+      </Route>
+      <Route path="/strategic-goal-tracker">
+        {() => <ProtectedRoute component={StrategicManagement} section="management" />}
+      </Route>
+      <Route path="/strategic-goal-tracker/dso">
+        {() => <ProtectedRoute component={StrategicManagement} section="management" />}
+      </Route>
+      <Route path="/strategic-goal-tracker/okr">
+        {() => <ProtectedRoute component={StrategicManagement} section="management" />}
+      </Route>
+      <Route path="/strategic-goal-tracker/action-plan">
         {() => <ProtectedRoute component={StrategicManagement} section="management" />}
       </Route>
       <Route path="/meeting-tracker">
         {() => <ProtectedRoute component={MeetingTracker} section="meeting_tracker" />}
       </Route>
-      <Route path="/dso">{() => <Redirect to="/strategic-management" />}</Route>
-      <Route path="/strategic-goal">{() => <Redirect to="/strategic-management" />}</Route>
+      <Route path="/dso">{() => <Redirect to="/strategic-goal-tracker/dso" />}</Route>
+      <Route path="/strategic-goal">{() => <Redirect to="/strategic-goal-tracker" />}</Route>
       <Route path="/dct">
         {() => <ProtectedRoute component={DCT} section="management" />}
       </Route>
@@ -227,10 +240,13 @@ function Router() {
         {() => <ProtectedRoute component={ArchivePage} section="archive" />}
       </Route>
       <Route path="/archive/attendance">
-        {() => <ProtectedRoute component={ArchiveAttendance} section="archive" />}
+        {() => <Redirect to="/meeting/archive" />}
       </Route>
       <Route path="/archive/parking-lot">
-        {() => <ProtectedRoute component={ArchiveParkingLot} section="archive" />}
+        {() => <Redirect to="/meeting/archive" />}
+      </Route>
+      <Route path="/meeting/archive">
+        {() => <ProtectedRoute component={MeetingArchive} section="archive" />}
       </Route>
       <Route path="/archive/master-list">
         {() => <ProtectedRoute component={ArchiveMasterList} section="archive" />}

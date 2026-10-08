@@ -71,6 +71,35 @@ const AP_COL_WIDTHS = [90, 90, 260, 50, 90, 50, 50, 130, 250, 100];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+type DeadlineStatus = "completed" | "overdue" | "due-soon" | "none";
+
+const DEADLINE_STYLES: Record<DeadlineStatus, string> = {
+  completed: "bg-green-100 hover:bg-green-200 dark:bg-green-900/40 dark:hover:bg-green-900/60",
+  overdue: "bg-red-100 hover:bg-red-200 dark:bg-red-900/40 dark:hover:bg-red-900/60",
+  "due-soon": "bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900/40 dark:hover:bg-yellow-900/60",
+  none: "",
+};
+
+function startOfToday() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function deadlineStatus(row: Pick<APRow, "dueDate" | "progress">, today: Date): DeadlineStatus {
+  if (row.progress >= 100) return "completed";
+
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(row.dueDate);
+  if (!parts) return "none";
+  const due = new Date(`${row.dueDate}T00:00:00`);
+  if (due.getFullYear() !== Number(parts[1]) || due.getMonth() + 1 !== Number(parts[2]) || due.getDate() !== Number(parts[3])) return "none";
+  if (due < today) return "overdue";
+
+  // Clamp to the last day of next month, e.g. 31 January → 28 February.
+  const lastDay = new Date(today.getFullYear(), today.getMonth() + 2, 0).getDate();
+  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, Math.min(today.getDate(), lastDay));
+  return due < nextMonth ? "due-soon" : "none";
+}
+
 function progressColor(p: number) {
   if (p >= 75) return "bg-green-500";
   if (p >= 50) return "bg-brand-500";
@@ -306,6 +335,17 @@ function ApPriorityCell({ value, onChange }: { value: Priority; onChange: (p: Pr
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function ActionPlan() {
+  const [today, setToday] = useState(startOfToday);
+  useEffect(() => {
+    const refreshDay = () => {
+      const next = startOfToday();
+      setToday((current) => current.getTime() === next.getTime() ? current : next);
+    };
+    const timer = window.setInterval(refreshDay, 60_000);
+    window.addEventListener("focus", refreshDay);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refreshDay); };
+  }, []);
+
   const { widths: colWidths, startResize: startColResize } = useResizableTable(AP_COL_WIDTHS);
 
   const [rows, setRows]                 = useState<APRow[]>(loadRows);
@@ -1749,6 +1789,12 @@ export default function ActionPlan() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400" aria-label="Action plan colour key">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden="true" />Overdue, below 100%</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-yellow-400" aria-hidden="true" />Due in less than 1 month</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-green-500" aria-hidden="true" />Complete, 100%</span>
+      </div>
+
       {/* ── Table ── */}
       <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
         <table className="text-sm w-full" style={{ tableLayout: "fixed" }}>
@@ -1810,13 +1856,15 @@ export default function ActionPlan() {
               </tr>
             ) : paginated.map((row) => {
               const isExpanded = expandedIds.has(row.id);
+              const status = deadlineStatus(row, today);
+              const rowStyle = DEADLINE_STYLES[status] || `hover:bg-slate-50/60 dark:hover:bg-slate-800/50 ${selectedIds.has(row.id) ? "bg-brand-50/30" : ""} ${isExpanded ? "bg-brand-50/20 dark:bg-brand-900/10" : ""}`;
               const assigneeName = userName(row.assignee);
               const dueDateStr = row.dueDate
                 ? new Date(row.dueDate + "T00:00:00").toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
                 : "—";
               return (
               <Fragment key={row.id}>
-              <tr className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors ${selectedIds.has(row.id) ? "bg-brand-50/30" : ""} ${isExpanded ? "bg-brand-50/20 dark:bg-brand-900/10" : ""}`} style={{ verticalAlign: "top" }}>
+              <tr className={`transition-colors ${rowStyle}`} style={{ verticalAlign: "top" }} data-testid="action-plan-row" data-ap-row-id={row.id} data-deadline-status={status}>
                 {batchMode && (
                   <td className="px-4 py-3">
                     <input
@@ -1834,7 +1882,7 @@ export default function ActionPlan() {
                   </td>
                 )}
                 {/* AP ID */}
-                <td className="px-4 py-3 font-mono text-sm font-semibold text-brand-700 whitespace-nowrap overflow-hidden text-ellipsis">{row.apId || "—"}</td>
+                <td className="px-4 py-3 font-mono text-sm font-semibold text-brand-700 dark:text-brand-300 whitespace-nowrap overflow-hidden text-ellipsis">{row.apId || "—"}</td>
                 {/* OKR ID */}
                 <td className="px-4 py-3 font-mono text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap overflow-hidden text-ellipsis">{row.okrId || "—"}</td>
                 {/* Description */}

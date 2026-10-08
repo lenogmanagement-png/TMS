@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:dark": "playwright test --config playwright.config.ts",
     "test:dark:update": "playwright test --config playwright.config.ts --update-snapshots",
-    "test:offline": "playwright test --config playwright.offline.config.ts"
+    "test:offline": "playwright test --config playwright.offline.config.ts",
+    "test:dev-login": "playwright test --config playwright.dev-login.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",

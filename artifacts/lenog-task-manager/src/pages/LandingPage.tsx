@@ -1,5 +1,5 @@
 import { useAuth } from "@workspace/replit-auth-web";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useEffect, useState } from "react";
 import logoImg from "@assets/image_1775065335375.png";
 import heroBg from "@assets/stock_images/oil_gas_hero_bg_v2.jpg";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle, LayoutDashboard, Zap, Mail, Lock, User, ArrowLeft, ExternalLink } from "lucide-react";
+import { CheckCircle, LayoutDashboard, Zap, Mail, Lock, User, ArrowLeft, ExternalLink, Code2 } from "lucide-react";
 import { SiGoogle } from "react-icons/si";
 import { useRegisterWithEmail, useLoginWithEmail } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -462,6 +462,16 @@ function AuthCard({ onSuccess }: { onSuccess: () => void }) {
               </motion.form>
             )}
           </AnimatePresence>
+          <Button
+            asChild
+            variant="outline"
+            className="mt-5 w-full h-10 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 font-medium gap-2"
+          >
+            <Link href="/dev-login" data-testid="link-dev-login">
+              <Code2 size={16} aria-hidden="true" />
+              Developer sign in
+            </Link>
+          </Button>
         </div>
       </div>
     </div>
@@ -518,16 +528,20 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
       <nav className="fixed top-0 w-full z-50 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
-        <div className="w-full px-10 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="w-full px-4 sm:px-10 h-16 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <img src={logoImg} alt="Lenog logo" className="w-8 h-8 object-contain" />
-            <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">Lenog Task Management</span>
+            <span className="truncate text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">Lenog Task Management</span>
           </div>
-          <div className="hidden sm:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
-            <a href="#features" className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors">Features</a>
+          <div className="flex shrink-0 items-center gap-3 lg:gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
+            <Link href="/dev-login" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors" data-testid="link-dev-login-header">
+              <Code2 size={16} aria-hidden="true" />
+              Developer sign in
+            </Link>
+            <a href="#features" className="hidden lg:block hover:text-slate-900 dark:hover:text-slate-100 transition-colors">Features</a>
             <a
               href="#get-started"
-              className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-lg transition-colors text-sm font-semibold"
+              className="hidden lg:block bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-lg transition-colors text-sm font-semibold"
             >
               Get Started
             </a>

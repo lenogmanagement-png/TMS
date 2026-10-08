@@ -2,7 +2,7 @@ import { Link, useLocation } from "wouter";
 import { useAuth } from "@workspace/replit-auth-web";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useGetCurrentAuthUser } from "@workspace/api-client-react";
-import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home } from "lucide-react";
+import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home, Code2 } from "lucide-react";
 import { HiSquares2X2, HiFlag, HiQueueList, HiInbox, HiArchiveBox, HiCalendarDays, HiRectangleStack, HiCheckCircle, HiUsers, HiShieldCheck, HiStar, HiCog6Tooth, HiUser, HiBuildingOffice2, HiChartBarSquare, HiTableCells, HiRectangleGroup, HiBriefcase } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -132,12 +132,16 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { isDark, toggle: toggleTheme } = useTheme();
   const { user, logout } = useAuth();
   const [location] = useLocation();
+  const parametersActive = ["/parameters/departments", "/parameters/job-role", "/parameters/management"].includes(location);
+  const settingsActive = location === "/users" || location.startsWith("/users/") || location.startsWith("/role-access") || location.startsWith("/settings/");
   const [open, setOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(() => location.startsWith("/archive"));
-  const [archivePLOpen, setArchivePLOpen] = useState(() => location.startsWith("/archive"));
   const [archiveMgmtOpen, setArchiveMgmtOpen] = useState(false);
-  const [managementOpen, setManagementOpen] = useState(() => location === "/strategic-management" || location === "/meeting-tracker");
+  const [managementOpen, setManagementOpen] = useState(() => location === "/meeting-tracker");
+  const [strategicTrackerOpen, setStrategicTrackerOpen] = useState(() => location.startsWith("/strategic-goal-tracker"));
+  const [parametersOpen, setParametersOpen] = useState(() => parametersActive);
+  const [settingsOpen, setSettingsOpen] = useState(() => settingsActive);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { can } = useRoleAccess();
 
@@ -156,9 +160,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (location.startsWith("/archive")) { setArchiveOpen(true); }
     if (location.startsWith("/archive/management")) { setArchiveMgmtOpen(true); }
-    if (location.startsWith("/archive/attendance") || location.startsWith("/archive/parking-lot") || location.startsWith("/archive/master-list")) { setArchivePLOpen(true); }
-    if (location === "/strategic-management" || location === "/meeting-tracker") setManagementOpen(true);
-  }, [location]);
+    if (location === "/meeting-tracker") setManagementOpen(true);
+    if (location.startsWith("/strategic-goal-tracker")) setStrategicTrackerOpen(true);
+    if (parametersActive) setParametersOpen(true);
+    if (settingsActive) setSettingsOpen(true);
+  }, [location, parametersActive, settingsActive]);
 
   const { data: authData } = useGetCurrentAuthUser({
     query: { refetchInterval: 60_000 },
@@ -255,7 +261,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     ? "text-white/55 hover:bg-[#1D3A2A] hover:text-[#7ED6A0]"
     : "text-white/65 hover:bg-[#243D1A] hover:text-white";
 
-  const NavItems = () => (
+  const renderNavItems = ({ mobile = false }: { mobile?: boolean }) => (
     <>
       {/* ── Main group ── */}
       {can("dashboard") && (
@@ -269,12 +275,57 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <span>Dashboard</span>
         </Link>
       )}
-      {(can("management") || can("meeting_tracker")) && (
+      {can("management") && (
+        <>
+          <div className={`flex items-center rounded-md transition-colors ${location.startsWith("/strategic-goal-tracker") ? navActive : navInactive}`}>
+            <Link
+              href="/strategic-goal-tracker"
+              className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2"
+              onClick={() => setOpen(false)}
+              data-testid="nav-strategic-goal-tracker"
+            >
+              <HiChartBarSquare size={17} className="shrink-0" />
+              <span className="leading-5">Strategic Goal Tracker</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setStrategicTrackerOpen((value) => !value)}
+              aria-label={`${strategicTrackerOpen ? "Collapse" : "Expand"} Strategic Goal Tracker`}
+              aria-expanded={strategicTrackerOpen}
+              aria-controls="strategic-goal-tracker-navigation"
+              className="flex h-9 w-8 shrink-0 items-center justify-center rounded-md"
+            >
+              <ChevronDown size={15} className={`transition-transform duration-200 ${strategicTrackerOpen ? "rotate-0" : "-rotate-90"}`} />
+            </button>
+          </div>
+          {strategicTrackerOpen && (
+            <div id="strategic-goal-tracker-navigation">
+              {[
+                { path: "/strategic-goal-tracker/dso", label: "Department Strategic Objective", Icon: HiBuildingOffice2, testId: "nav-dso" },
+                { path: "/strategic-goal-tracker/okr", label: "Objective Key Result", Icon: HiFlag, testId: "nav-okr" },
+                { path: "/strategic-goal-tracker/action-plan", label: "Action Plan", Icon: HiCheckCircle, testId: "nav-action-plan" },
+              ].map(({ path, label, Icon, testId }) => (
+                <Link
+                  key={path}
+                  href={path}
+                  className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === path ? navActive : navSubInactive}`}
+                  onClick={() => setOpen(false)}
+                  data-testid={testId}
+                >
+                  <Icon size={14} className="shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {can("meeting_tracker") && (
         <>
           <button
             type="button"
             onClick={() => setManagementOpen((v) => !v)}
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/strategic-management" || location === "/meeting-tracker" ? navActive : navInactive}`}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/meeting-tracker" ? navActive : navInactive}`}
             data-testid="nav-management-group"
           >
             <HiBriefcase size={17} />
@@ -286,17 +337,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </button>
           {managementOpen && (
             <>
-              {can("management") && (
-                <Link
-                  href="/strategic-management"
-                  className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/strategic-management" ? navActive : navSubInactive}`}
-                  onClick={() => setOpen(false)}
-                  data-testid="nav-strategic-management"
-                >
-                  <HiChartBarSquare size={14} />
-                  <span>Goals</span>
-                </Link>
-              )}
               {can("meeting_tracker") && (
                 <Link
                   href="/meeting-tracker"
@@ -311,50 +351,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </>
           )}
         </>
-      )}
-      {can("master_list") && (
-        <Link
-          href="/tasks"
-          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location.startsWith("/tasks") ? navActive : navInactive}`}
-          onClick={() => setOpen(false)}
-          data-testid="nav-tasks"
-        >
-          <HiQueueList size={17} />
-          <span>Master List</span>
-        </Link>
-      )}
-      {can("dct") && (
-        <Link
-          href="/dct"
-          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/dct" ? navActive : navInactive}`}
-          onClick={() => setOpen(false)}
-          data-testid="nav-dct"
-        >
-          <HiTableCells size={17} />
-          <span>Collaboration</span>
-        </Link>
-      )}
-      {can("parking_lot") && (
-        <Link
-          href="/parking-lot"
-          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parking-lot" ? navActive : navInactive}`}
-          onClick={() => setOpen(false)}
-          data-testid="nav-parking-lot"
-        >
-          <HiInbox size={17} />
-          <span>Parking Lot</span>
-        </Link>
-      )}
-      {can("org_chart") && (
-        <Link
-          href="/parameters/org-chart"
-          className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/org-chart" ? navActive : navInactive}`}
-          onClick={() => setOpen(false)}
-          data-testid="nav-org-chart"
-        >
-          <HiRectangleGroup size={17} />
-          <span>Org Chart</span>
-        </Link>
       )}
       {can("archive") && (
         <>
@@ -394,85 +390,151 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 </Link>
               )}
 
-              {/* Parking Lot sub-group */}
-              <button
-                type="button"
-                onClick={() => setArchivePLOpen((v) => !v)}
-                className={`w-full flex items-center gap-2 pl-7 pr-3 py-1.5 rounded-md transition-colors text-sm ${navSubInactive}`}
+              <Link
+                href="/archive/master-list"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/master-list" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+                data-testid="nav-archive-master-list"
               >
-                <HiRectangleStack size={14} />
-                <span className="flex-1 text-left">Parking Lot</span>
-                <ChevronDown size={13} className={`shrink-0 transition-transform duration-200 ${archivePLOpen ? "rotate-0" : "-rotate-90"}`} />
-              </button>
-              {archivePLOpen && (
-                <>
-                  <Link
-                    href="/archive/attendance"
-                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/attendance" ? navActive : navSubInactive}`}
-                    onClick={() => setOpen(false)}
-                    data-testid="nav-archive-attendance"
-                  >
-                    <HiCalendarDays size={14} />
-                    <span>Attendance</span>
-                  </Link>
-                  <Link
-                    href="/archive/parking-lot"
-                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/parking-lot" ? navActive : navSubInactive}`}
-                    onClick={() => setOpen(false)}
-                    data-testid="nav-archive-parking-lot"
-                  >
-                    <HiRectangleStack size={14} />
-                    <span>Parking Lot</span>
-                  </Link>
-                  <Link
-                    href="/archive/master-list"
-                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/master-list" ? navActive : navSubInactive}`}
-                    onClick={() => setOpen(false)}
-                    data-testid="nav-archive-master-list"
-                  >
-                    <HiCheckCircle size={14} />
-                    <span>Master List (Complete)</span>
-                  </Link>
-                </>
-              )}
+                <HiCheckCircle size={14} />
+                <span>Master List (Complete)</span>
+              </Link>
             </>
           )}
         </>
+      )}
+
+      {/* ── Task Management group ── */}
+      {can("master_list") && (
+        <div role="group" aria-label="Task Management" data-testid="nav-task-management-section" className="space-y-1">
+          <div className="my-2 border-t border-white/20" />
+          <div className="px-3 py-1.5 flex items-center gap-2">
+            <HiQueueList size={13} className="text-white/50" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Task Management</span>
+          </div>
+          <Link
+            href="/tasks"
+            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location.startsWith("/tasks") ? navActive : navInactive}`}
+            onClick={() => setOpen(false)}
+            data-testid="nav-tasks"
+          >
+            <HiQueueList size={17} />
+            <span>Master List</span>
+          </Link>
+        </div>
+      )}
+
+      {/* ── Meeting group ── */}
+      {(can("parking_lot") || can("archive")) && (
+        <div role="group" aria-label="Meeting" data-testid="nav-meeting-section" className="space-y-1">
+          <div className="my-2 border-t border-white/20" />
+          <div className="px-3 py-1.5 flex items-center gap-2">
+            <HiCalendarDays size={13} className="text-white/50" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Meeting</span>
+          </div>
+          {can("parking_lot") && (
+            <Link
+              href="/parking-lot"
+              className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parking-lot" ? navActive : navInactive}`}
+              onClick={() => setOpen(false)}
+              data-testid="nav-parking-lot"
+            >
+              <HiInbox size={17} />
+              <span>Parking Lot</span>
+            </Link>
+          )}
+          {can("archive") && (
+            <Link
+              href="/meeting/archive"
+              className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/meeting/archive" ? navActive : navInactive}`}
+              onClick={() => setOpen(false)}
+              data-testid="nav-meeting-archive"
+            >
+              <HiArchiveBox size={17} />
+              <span>Meeting Archive</span>
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* ── Organisation group ── */}
+      {(can("dct") || can("org_chart")) && (
+        <div role="group" aria-label="Organisation" data-testid="nav-organisation-section" className="space-y-1">
+          <div className="my-2 border-t border-white/20" />
+          <div className="px-3 py-1.5 flex items-center gap-2">
+            <HiRectangleGroup size={13} className="text-white/50" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Organisation</span>
+          </div>
+          {can("dct") && (
+            <Link
+              href="/dct"
+              className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/dct" ? navActive : navInactive}`}
+              onClick={() => setOpen(false)}
+              data-testid="nav-dct"
+            >
+              <HiTableCells size={17} />
+              <span>Collaboration</span>
+            </Link>
+          )}
+          {can("org_chart") && (
+            <Link
+              href="/parameters/org-chart"
+              className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/org-chart" ? navActive : navInactive}`}
+              onClick={() => setOpen(false)}
+              data-testid="nav-org-chart"
+            >
+              <HiRectangleGroup size={17} />
+              <span>Org Chart</span>
+            </Link>
+          )}
+        </div>
       )}
 
       {/* ── Parameters group ── */}
       {can("parameters") && (
         <>
           <div className="my-2 border-t border-white/20" />
-          <div className="px-3 py-1.5 flex items-center gap-2">
-            <Settings2 size={13} className="text-white/50" />
-            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Parameters</span>
-          </div>
-          <Link
-            href="/parameters/departments"
-            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/departments" ? navActive : navInactive}`}
-            onClick={() => setOpen(false)}
-            data-testid="nav-departments"
+          <button
+            type="button"
+            onClick={() => setParametersOpen((value) => !value)}
+            aria-expanded={parametersOpen}
+            aria-controls={`parameters-navigation-${mobile ? "mobile" : "desktop"}`}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${parametersActive ? navActive : navInactive}`}
+            data-testid="nav-parameters-group"
           >
-            <HiBuildingOffice2 size={17} />
-            <span>Departments</span>
-          </Link>
-          <Link
-            href="/parameters/job-role"
-            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/job-role" ? navActive : navInactive}`}
-            onClick={() => setOpen(false)}
-          >
-            <HiBriefcase size={17} />
-            <span>Job Role</span>
-          </Link>
-          <Link
-            href="/parameters/management"
-            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/parameters/management" ? navActive : navInactive}`}
-            onClick={() => setOpen(false)}
-          >
-            <HiRectangleGroup size={17} />
-            <span>Management</span>
-          </Link>
+            <Settings2 size={17} />
+            <span className="flex-1 text-left">Parameters</span>
+            <ChevronDown size={15} className={`shrink-0 transition-transform duration-200 ${parametersOpen ? "rotate-0" : "-rotate-90"}`} />
+          </button>
+          {parametersOpen && (
+            <div id={`parameters-navigation-${mobile ? "mobile" : "desktop"}`} className="space-y-1">
+              <Link
+                href="/parameters/departments"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/parameters/departments" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+                data-testid="nav-departments"
+              >
+                <HiBuildingOffice2 size={14} />
+                <span>Departments</span>
+              </Link>
+              <Link
+                href="/parameters/job-role"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/parameters/job-role" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+              >
+                <HiBriefcase size={14} />
+                <span>Job Role</span>
+              </Link>
+              <Link
+                href="/parameters/management"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/parameters/management" ? navActive : navSubInactive}`}
+                onClick={() => setOpen(false)}
+              >
+                <HiRectangleGroup size={14} />
+                <span>Management</span>
+              </Link>
+            </div>
+          )}
         </>
       )}
 
@@ -480,58 +542,70 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {can("settings") && (
         <>
           <div className="my-2 border-t border-white/20" />
-          <div className="px-3 py-1.5 flex items-center gap-2">
-            <Settings2 size={13} className="text-white/50" />
-            <span className="text-[11px] font-bold uppercase tracking-widest text-white/55">Settings</span>
-          </div>
-          <Link
-            href="/users"
-            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location === "/users" || location.startsWith("/role-access") ? navActive : navInactive}`}
-            onClick={() => setOpen(false)}
-            data-testid="nav-users"
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((value) => !value)}
+            aria-expanded={settingsOpen}
+            aria-controls={`settings-navigation-${mobile ? "mobile" : "desktop"}`}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${settingsActive ? navActive : navInactive}`}
+            data-testid="nav-settings-group"
           >
-            <HiUsers size={17} />
-            <span>Users</span>
-          </Link>
-          <Link
-            href="/users/permissions"
-            className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/users/permissions" ? navActive : navSubInactive}`}
-            onClick={() => setOpen(false)}
-            data-testid="nav-users-permissions"
-          >
-            <HiShieldCheck size={14} />
-            <span>Users Permission</span>
-          </Link>
-          {currentUserRole === "super_admin" && (
-            <>
+            <Settings2 size={17} />
+            <span className="flex-1 text-left">Settings</span>
+            <ChevronDown size={15} className={`shrink-0 transition-transform duration-200 ${settingsOpen ? "rotate-0" : "-rotate-90"}`} />
+          </button>
+          {settingsOpen && (
+            <div id={`settings-navigation-${mobile ? "mobile" : "desktop"}`} className="space-y-1">
               <Link
-                href="/role-access/super-admin"
-                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/super-admin" ? navActive : navSubInactive}`}
+                href="/users"
+                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/users" ? navActive : navSubInactive}`}
                 onClick={() => setOpen(false)}
-                data-testid="nav-role-super-admin"
+                data-testid="nav-users"
               >
-                <HiStar size={14} />
-                <span>Super Admin</span>
+                <HiUsers size={14} />
+                <span>Users</span>
               </Link>
               <Link
-                href="/role-access/admin"
-                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/admin" ? navActive : navSubInactive}`}
+                href="/users/permissions"
+                className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/users/permissions" ? navActive : navSubInactive}`}
                 onClick={() => setOpen(false)}
-                data-testid="nav-role-admin"
+                data-testid="nav-users-permissions"
               >
-                <HiCog6Tooth size={14} />
-                <span>Admin</span>
+                <HiShieldCheck size={14} />
+                <span>Users Permission</span>
               </Link>
-              <Link
-                href="/role-access/users"
-                className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/users" ? navActive : navSubInactive}`}
-                onClick={() => setOpen(false)}
-                data-testid="nav-role-users"
-              >
-                <HiUser size={14} />
-                <span>User</span>
-              </Link>
-            </>
+              {currentUserRole === "super_admin" && (
+                <>
+                  <Link
+                    href="/role-access/super-admin"
+                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/super-admin" ? navActive : navSubInactive}`}
+                    onClick={() => setOpen(false)}
+                    data-testid="nav-role-super-admin"
+                  >
+                    <HiStar size={14} />
+                    <span>Super Admin</span>
+                  </Link>
+                  <Link
+                    href="/role-access/admin"
+                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/admin" ? navActive : navSubInactive}`}
+                    onClick={() => setOpen(false)}
+                    data-testid="nav-role-admin"
+                  >
+                    <HiCog6Tooth size={14} />
+                    <span>Admin</span>
+                  </Link>
+                  <Link
+                    href="/role-access/users"
+                    className={`flex items-center gap-3 pl-12 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/role-access/users" ? navActive : navSubInactive}`}
+                    onClick={() => setOpen(false)}
+                    data-testid="nav-role-users"
+                  >
+                    <HiUser size={14} />
+                    <span>User</span>
+                  </Link>
+                </>
+              )}
+            </div>
           )}
         </>
       )}
@@ -560,7 +634,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="text-xl font-bold text-white tracking-tight">Lenog Task Management</span>
         </div>
         <nav className="flex-1 space-y-1">
-          <NavItems />
+          {renderNavItems({})}
         </nav>
         <div className="mt-4 border-t border-white/20 pt-4">
           <button
@@ -606,7 +680,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </button>
             <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="-mr-2 text-slate-600 dark:text-slate-400">
+              <Button variant="ghost" size="icon" className="-mr-2 text-slate-600 dark:text-slate-400" aria-label="Open navigation menu">
                 <Menu size={24} />
               </Button>
             </SheetTrigger>
@@ -626,10 +700,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   />
                   <span className="text-xl font-bold text-white tracking-tight">Lenog Task Management</span>
                 </div>
-                <nav className="flex-1 space-y-1">
-                  <NavItems />
+                <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+                  {renderNavItems({ mobile: true })}
                 </nav>
-                <div className="mt-auto border-t border-white/20 pt-4 space-y-1">
+                <div className="mt-auto shrink-0 border-t border-white/20 pt-4 space-y-1">
+                  <Link
+                    href="/dev-login"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-md text-white/85 hover:bg-white/15 hover:text-white text-sm transition-colors"
+                    data-testid="nav-dev-login"
+                  >
+                    <Code2 size={17} aria-hidden="true" />
+                    Developer sign in
+                  </Link>
                   <button
                     type="button"
                     onClick={toggleTheme}
@@ -724,6 +807,15 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     Change Password
                   </Link>
                   <div className="my-1 border-t border-slate-100 dark:border-slate-700/50 dark:border-slate-700" />
+                  <Link
+                    href="/dev-login"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    data-testid="nav-dev-login"
+                  >
+                    <Code2 size={15} className="text-slate-400" aria-hidden="true" />
+                    Developer sign in
+                  </Link>
                   <button
                     type="button"
                     onClick={() => { setUserMenuOpen(false); logout(); }}
@@ -864,4 +956,3 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-
