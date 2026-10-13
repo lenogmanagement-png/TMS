@@ -5,6 +5,7 @@ import type { UserOption } from "@/components/TaskForm";
 import { useLocation, useParams, useSearch, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { TaskForm } from "@/components/TaskForm";
+import { WORKLOAD_QUERY_KEY } from "@/lib/workload-tracker";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Trash2, Calendar, AlertCircle } from "lucide-react";
 import { motion } from "framer-motion";
@@ -77,6 +78,7 @@ export default function TaskDetail() {
       onSuccess: (data) => {
         queryClient.setQueryData(getGetTaskQueryKey(id), data);
         queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
         toast({ title: "Task updated successfully" });
         setLocation("/tasks");
@@ -91,6 +93,7 @@ export default function TaskDetail() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
         toast({ title: "Task deleted" });
         setLocation("/tasks");

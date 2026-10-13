@@ -28,6 +28,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { TaskForm, type UserOption } from "@/components/TaskForm";
+import { WORKLOAD_QUERY_KEY } from "@/lib/workload-tracker";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -258,6 +259,7 @@ export default function TaskList() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
         setIsCreateOpen(false);
         toast({ title: "Task added" });
@@ -487,6 +489,7 @@ export default function TaskList() {
         setRemarksHistory((prev) => [added, ...prev]);
         setNewRemarkText("");
         queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
       }
     } finally {
       setRemarksSubmitting(false);
@@ -697,6 +700,7 @@ export default function TaskList() {
     }
 
     queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+    queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
     setBulkResult({
       rows: importResults,
@@ -711,6 +715,7 @@ export default function TaskList() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
         toast({ title: "Task deleted" });
       }
@@ -721,6 +726,7 @@ export default function TaskList() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+        queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
       },
       onError: () => {
         toast({ title: "Failed to update status", variant: "destructive" });
@@ -738,6 +744,7 @@ export default function TaskList() {
       if (!res.ok) throw new Error("Failed");
       const { archived } = await res.json();
       queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
       toast({
         title: `Master Closure complete`,
@@ -858,6 +865,7 @@ export default function TaskList() {
     const ids = Array.from(selectedTaskIds);
     await Promise.all(ids.map((id) => fetch(`/api/tasks/${id}`, { method: "DELETE", credentials: "include" })));
     queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+    queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
     setSelectedTaskIds(new Set());
     setDeleteSelectedOpen(false);

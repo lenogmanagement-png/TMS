@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, numeric, pgTable, text, timestamp, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -23,6 +23,7 @@ export const tasksTable = pgTable("tasks", {
   currentStatus: varchar("current_status", { length: 20 }),
   picUserId: varchar("pic_user_id").references(() => usersTable.id, { onDelete: "set null" }),
   dueDate: timestamp("due_date", { withTimezone: true }),
+  estimatedHours: numeric("estimated_hours", { precision: 8, scale: 2, mode: "number" }),
   closureDueDate: timestamp("closure_due_date", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   remarks: text("remarks"),
@@ -30,7 +31,9 @@ export const tasksTable = pgTable("tasks", {
   source: varchar("source", { length: 50 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-});
+}, (table) => [
+  check("tasks_estimated_hours_check", sql`${table.estimatedHours} IS NULL OR ${table.estimatedHours} > 0`),
+]);
 
 export const taskRemarksTable = pgTable("task_remarks", {
   id: varchar("id")

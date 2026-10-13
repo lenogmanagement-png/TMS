@@ -14,6 +14,7 @@ import DevLoginPage from "@/pages/DevLoginPage";
 import Dashboard from "@/pages/Dashboard";
 import TaskList from "@/pages/TaskList";
 import TaskDetail from "@/pages/TaskDetail";
+import WorkloadTracker from "@/pages/WorkloadTracker";
 import ParkingLot from "@/pages/ParkingLot";
 import Department from "@/pages/Department";
 import UsersPage from "@/pages/Users";
@@ -188,6 +189,15 @@ function Router() {
       </Route>
       <Route path="/tasks/:id">
         {() => <ProtectedRoute component={TaskDetail} section="master_list" />}
+      </Route>
+      <Route path="/workload-tracker">
+        {() => <ProtectedRoute component={WorkloadTracker} section="master_list" />}
+      </Route>
+      <Route path="/workload-tracker/routine-work">
+        {() => <ProtectedRoute component={WorkloadTracker} section="master_list" />}
+      </Route>
+      <Route path="/workload-tracker/activity-calendar">
+        {() => <ProtectedRoute component={WorkloadTracker} section="master_list" />}
       </Route>
       <Route path="/parking-lot">
         {() => <ProtectedRoute component={ParkingLot} section="parking_lot" />}

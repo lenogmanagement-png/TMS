@@ -73,7 +73,7 @@ router.post("/tasks", async (req: Request, res: Response) => {
     return;
   }
 
-  const { title, description, status, priority, dueDate, departmentId, picUserId, previousStatus, currentStatus, parentTaskId, source } = parsed.data;
+  const { title, description, status, priority, dueDate, estimatedHours, departmentId, picUserId, previousStatus, currentStatus, parentTaskId, source } = parsed.data;
 
   const [task] = await db
     .insert(tasksTable)
@@ -84,6 +84,7 @@ router.post("/tasks", async (req: Request, res: Response) => {
       status: status ?? "todo",
       priority: priority ?? "medium",
       dueDate: dueDate ? new Date(dueDate) : null,
+      estimatedHours: estimatedHours ?? null,
       departmentId: departmentId ?? null,
       picUserId: picUserId ?? null,
       previousStatus: previousStatus ?? null,
@@ -183,6 +184,7 @@ router.patch("/tasks/:id", async (req: Request, res: Response) => {
   if (parsed.data.description !== undefined) updates.description = parsed.data.description;
   if (parsed.data.priority !== undefined) updates.priority = parsed.data.priority;
   if ("dueDate" in parsed.data) updates.dueDate = parsed.data.dueDate ? new Date(parsed.data.dueDate as string) : null;
+  if ("estimatedHours" in parsed.data) updates.estimatedHours = parsed.data.estimatedHours ?? null;
   if ("departmentId" in parsed.data) updates.departmentId = parsed.data.departmentId ?? null;
   if ("remarks" in parsed.data) updates.remarks = parsed.data.remarks ?? null;
   if ("picUserId" in parsed.data) updates.picUserId = parsed.data.picUserId ?? null;

@@ -606,6 +606,12 @@ components:
         dueDate:
           type: [string, 'null']
           format: date-time
+        estimatedHours:
+          type: [number, 'null']
+          minimum: 0.01
+          maximum: 999999.99
+          multipleOf: 0.01
+          description: Total hours required to complete the task, allocated across registration through due date inclusive.
         createdAt:
           type: string
           format: date-time
@@ -658,6 +664,11 @@ components:
         dueDate:
           type: string
           format: date-time
+        estimatedHours:
+          type: [number, 'null']
+          minimum: 0.01
+          maximum: 999999.99
+          multipleOf: 0.01
         departmentId:
           type: [string, 'null']
         picUserId:
@@ -689,6 +700,11 @@ components:
         dueDate:
           type: [string, 'null']
           format: date-time
+        estimatedHours:
+          type: [number, 'null']
+          minimum: 0.01
+          maximum: 999999.99
+          multipleOf: 0.01
         departmentId:
           type: [string, 'null']
         previousStatus:

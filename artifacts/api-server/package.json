@@ -8,7 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:dev-login": "node test/run-dev-login.mjs"
+    "test:dev-login": "node test/run-dev-login.mjs",
+    "test:workload": "node test/run-workload.mjs"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.21.0",

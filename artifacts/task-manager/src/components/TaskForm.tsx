@@ -27,6 +27,11 @@ const taskSchema = z.object({
   status: z.enum(["todo", "in_progress", "done", "parking_lot"]),
   priority: z.enum(["low", "medium", "high"]),
   dueDate: z.string().optional().nullable(),
+  estimatedHours: z.number()
+    .min(0.01, "Enter at least 0.01 hours")
+    .max(999999.99, "Enter no more than 999999.99 hours")
+    .multipleOf(0.01, "Use at most two decimal places")
+    .nullable().optional(),
   departmentId: z.string().nullable().optional(),
   picUserId: z.string().nullable().optional(),
 });
@@ -136,6 +141,7 @@ export function TaskForm({ defaultValues, onSubmit, isLoading, departments, user
       status: defaultValues?.status || "todo",
       priority: defaultValues?.priority || "medium",
       dueDate: defaultValues?.dueDate ? new Date(defaultValues.dueDate).toISOString().split("T")[0] : "",
+      estimatedHours: defaultValues?.estimatedHours ?? null,
       departmentId: defaultValues?.departmentId ?? null,
       picUserId: defaultValues?.picUserId ?? null,
     },
@@ -152,7 +158,7 @@ export function TaskForm({ defaultValues, onSubmit, isLoading, departments, user
     setDeptError("");
     onSubmit({
       ...data,
-      dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : undefined,
+      dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : (defaultValues?.dueDate ? null : undefined),
       departmentId: dept,
     } as TaskFormValues);
   };
@@ -535,6 +541,35 @@ export function TaskForm({ defaultValues, onSubmit, isLoading, departments, user
                     value={field.value || ""}
                   />
                 </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+
+        {!hideDueDate && (
+          <FormField
+            control={form.control}
+            name="estimatedHours"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-slate-700 dark:text-slate-300">Total estimated hours (Optional)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    min="0.01"
+                    max="999999.99"
+                    step="0.01"
+                    className="bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                    data-testid="input-estimated-hours"
+                    {...field}
+                    value={field.value ?? ""}
+                    onChange={(event) => field.onChange(event.target.value === "" ? null : event.target.valueAsNumber)}
+                  />
+                </FormControl>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Total time to complete this task. The workload dashboard spreads these hours across registration through the due date, including both dates. Add a due date to include this task in daily hours.
+                </p>
                 <FormMessage />
               </FormItem>
             )}

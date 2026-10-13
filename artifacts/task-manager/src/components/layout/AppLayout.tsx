@@ -140,6 +140,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const [archiveMgmtOpen, setArchiveMgmtOpen] = useState(false);
   const [managementOpen, setManagementOpen] = useState(() => location === "/meeting-tracker");
   const [strategicTrackerOpen, setStrategicTrackerOpen] = useState(() => location.startsWith("/strategic-goal-tracker"));
+  const [workloadTrackerOpen, setWorkloadTrackerOpen] = useState(() => location.startsWith("/workload-tracker"));
   const [parametersOpen, setParametersOpen] = useState(() => parametersActive);
   const [settingsOpen, setSettingsOpen] = useState(() => settingsActive);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -162,6 +163,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     if (location.startsWith("/archive/management")) { setArchiveMgmtOpen(true); }
     if (location === "/meeting-tracker") setManagementOpen(true);
     if (location.startsWith("/strategic-goal-tracker")) setStrategicTrackerOpen(true);
+    if (location.startsWith("/workload-tracker")) setWorkloadTrackerOpen(true);
     if (parametersActive) setParametersOpen(true);
     if (settingsActive) setSettingsOpen(true);
   }, [location, parametersActive, settingsActive]);
@@ -421,6 +423,34 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <HiQueueList size={17} />
             <span>Master List</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => setWorkloadTrackerOpen((value) => !value)}
+            aria-expanded={workloadTrackerOpen}
+            aria-controls={`workload-navigation-${mobile ? "mobile" : "desktop"}`}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${location.startsWith("/workload-tracker") ? navActive : navInactive}`}
+            data-testid="nav-workload-tracker"
+          >
+            <HiChartBarSquare size={17} />
+            <span className="flex-1 text-left">Workload Tracker</span>
+            <ChevronDown size={15} className={`shrink-0 transition-transform duration-200 ${workloadTrackerOpen ? "rotate-0" : "-rotate-90"}`} />
+          </button>
+          {workloadTrackerOpen && (
+            <div id={`workload-navigation-${mobile ? "mobile" : "desktop"}`} className="space-y-1">
+              {[
+                { href: "/workload-tracker", label: "Workload Dashboard", icon: HiChartBarSquare },
+                { href: "/workload-tracker/routine-work", label: "Routine work update", icon: HiBriefcase },
+                { href: "/workload-tracker/activity-calendar", label: "Activity Calendar", icon: HiCalendarDays },
+              ].map((item) => (
+                <Link key={item.href} href={item.href}
+                  className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === item.href ? navActive : navSubInactive}`}
+                  onClick={() => setOpen(false)}>
+                  <item.icon size={14} className="shrink-0" />
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

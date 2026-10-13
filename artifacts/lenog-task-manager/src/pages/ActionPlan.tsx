@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import { saveStrategicData } from "@/lib/strategic-storage";
 import { logApProgressChanges, fetchApProgressHistory, type ApProgressHistoryEntry } from "@/lib/ap-progress-history";
 import { useResizableTable } from "@/hooks/useResizableTable";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldValues, type FieldErrors, type Resolver } from "react-hook-form";
 import { z } from "zod/v4";
 import {
   Plus, ArrowUp, ArrowDown, ArrowUpDown, Pencil, Trash2, X,
@@ -35,6 +35,9 @@ type APRemark = { text: string; createdAt: string };
 const PRIORITIES = ["High", "Medium", "Low"] as const;
 type Priority = (typeof PRIORITIES)[number];
 
+const STATUSES = ["Completed", "Ongoing", "On Hold", "Yet to Start"] as const;
+type APStatus = (typeof STATUSES)[number];
+
 type APRow = {
   id: string;
   apId: string;
@@ -44,11 +47,12 @@ type APRow = {
   dueDate: string;      // YYYY-MM-DD
   priority: Priority;
   weightage: number;
+  status: APStatus;
   progress: number;
   remarks: APRemark[];
 };
 
-type SortField = keyof Pick<APRow, "apId" | "okrId" | "description" | "assignee" | "dueDate" | "priority" | "weightage" | "progress">;
+type SortField = keyof Pick<APRow, "apId" | "okrId" | "description" | "assignee" | "dueDate" | "priority" | "weightage" | "status" | "progress">;
 type SortDir = "asc" | "desc";
 type ApiUser = { id: string; name?: string | null; email?: string | null };
 
@@ -62,12 +66,13 @@ const COLUMNS: { label: string; field: SortField | null; align?: "center" }[] = 
   { label: "Priority",                 field: "priority",  align: "center" },
   { label: "Assignee",                 field: "assignee",  align: "center" },
   { label: "Weightage",                field: "weightage", align: "center" },
+  { label: "Status",                   field: "status",    align: "center" },
   { label: "Progress (%)",             field: "progress",  align: "center" },
   { label: "Remark",                   field: null },
   { label: "Actions",                  field: null,        align: "center" },
 ];
 
-const AP_COL_WIDTHS = [90, 90, 260, 50, 90, 50, 50, 130, 250, 100];
+const AP_COL_WIDTHS = [90, 90, 260, 50, 90, 50, 50, 130, 130, 250, 100];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -85,8 +90,9 @@ function startOfToday() {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-function deadlineStatus(row: Pick<APRow, "dueDate" | "progress">, today: Date): DeadlineStatus {
-  if (row.progress >= 100) return "completed";
+function deadlineStatus(row: Pick<APRow, "dueDate" | "progress" | "status">, today: Date): DeadlineStatus {
+  if (row.status === "On Hold") return "none";
+  if (row.status === "Completed" || row.progress >= 100) return "completed";
 
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(row.dueDate);
   if (!parts) return "none";
@@ -130,6 +136,20 @@ function normalizePriority(v: unknown): Priority {
   return PRIORITIES.find((p) => p.toLowerCase() === s) ?? "Medium";
 }
 
+/** Infer status for plans created before the Status column existed. */
+function normalizeStatus(value: unknown, progress: number): APStatus {
+  const s = String(value ?? "").trim().toLowerCase();
+  return STATUSES.find((status) => status.toLowerCase() === s)
+    ?? (progress >= 100 ? "Completed" : "Ongoing");
+}
+
+const STATUS_BADGE: Record<APStatus, string> = {
+  Completed: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
+  Ongoing: "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+  "On Hold": "bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300",
+  "Yet to Start": "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
+};
+
 function nextAPNumForAbbr(allRows: APRow[], abbr: string, batchHighest = 0): number {
   const prefix = `${abbr}-AP-`;
   const nums = allRows
@@ -139,7 +159,7 @@ function nextAPNumForAbbr(allRows: APRow[], abbr: string, batchHighest = 0): num
   return Math.max(nums.length > 0 ? Math.max(...nums) : 0, batchHighest) + 1;
 }
 
-function makeResolver(schema: z.ZodType) {
+function makeResolver<T extends FieldValues>(schema: z.ZodType<T>): Resolver<T> {
   return async (values: unknown) => {
     const result = schema.safeParse(values);
     if (result.success) return { values: result.data, errors: {} };
@@ -150,7 +170,7 @@ function makeResolver(schema: z.ZodType) {
         if (key && !errors[key]) errors[key] = { type: "validation", message: issue.message };
       }
     }
-    return { values: {}, errors };
+    return { values: {}, errors: errors as FieldErrors<T> };
   };
 }
 
@@ -160,10 +180,15 @@ const rowSchema = z.object({
   okrId:       z.string().min(1, "OKR ID is required"),
   description: z.string().min(1, "Description is required"),
   assignee:    z.string().min(1, "Assignee is required"),
-  dueDate:     z.string().min(1, "Due date is required"),
+  dueDate:     z.string(),
   priority:    z.enum(PRIORITIES),
+  status:      z.enum(STATUSES),
   weightage:   z.coerce.number().min(0, "Min 0").max(100, "Max 100"),
   progress:    z.coerce.number().min(0, "Min 0").max(100, "Max 100"),
+}).superRefine((row, ctx) => {
+  if (row.status !== "On Hold" && !row.dueDate) {
+    ctx.addIssue({ code: "custom", path: ["dueDate"], message: "Due date is required" });
+  }
 });
 type RowForm = z.infer<typeof rowSchema>;
 
@@ -177,6 +202,7 @@ function loadRows(): APRow[] {
     return parsed.map((r) => ({
       ...r,
       priority: normalizePriority((r as { priority?: unknown }).priority),
+      status: normalizeStatus(r.status, r.progress),
       remarks: Array.isArray(r.remarks) ? (r.remarks as APRemark[]) : [],
     }));
   } catch { return []; }
@@ -518,7 +544,9 @@ export default function ActionPlan() {
       const bn = userName(b.assignee).toLowerCase();
       return dir * an.localeCompare(bn);
     }
-    const av = a[sortField]; const bv = b[sortField];
+    // Sort held plans by the blank cells displayed in the table.
+    const av = (sortField === "dueDate" || sortField === "progress") && a.status === "On Hold" ? "" : a[sortField];
+    const bv = (sortField === "dueDate" || sortField === "progress") && b.status === "On Hold" ? "" : b[sortField];
     if (typeof av === "number" && typeof bv === "number") return dir * (av - bv);
     return dir * String(av).localeCompare(String(bv));
   });
@@ -527,8 +555,7 @@ export default function ActionPlan() {
   const filtered = sorted.filter((r) => {
     if (filterOkrId !== "__all__" && r.okrId !== filterOkrId) return false;
     if (filterAssignee !== "__all__" && r.assignee !== filterAssignee) return false;
-    if (filterStatus === "completed" && r.progress < 100) return false;
-    if (filterStatus === "pending" && r.progress >= 100) return false;
+    if (filterStatus !== "__all__" && r.status !== filterStatus) return false;
     if (filterPriority !== "__all__" && normalizePriority(r.priority) !== filterPriority) return false;
     if (filterDept !== "__all__") {
       const abbr = getApAbbr(r.okrId);
@@ -537,7 +564,7 @@ export default function ActionPlan() {
     }
     if (q) {
       const u = users.find((u) => u.id === r.assignee);
-      const hay = [r.apId, r.okrId, r.description, u?.name ?? "", u?.email ?? r.assignee, r.dueDate].join(" ").toLowerCase();
+      const hay = [r.apId, r.okrId, r.description, u?.name ?? "", u?.email ?? r.assignee, r.status, r.status === "On Hold" ? "" : r.dueDate].join(" ").toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -631,9 +658,9 @@ export default function ActionPlan() {
   }
 
   function downloadAPTemplate() {
-    const headers = ["okrId", "description", "assignee", "dueDate", "priority", "weightage", "progress"];
-    const note    = ["# okrId must match an existing OKR ID; assignee optional (email); dueDate optional (YYYY-MM-DD); priority optional (High/Medium/Low, defaults Medium); weightage 0–100", "", "", "", "", "", ""];
-    const sample  = ["OPS-OKR-001", "Conduct monthly review meeting", "manager@example.com", "2026-09-30", "Medium", "30", "0"];
+    const headers = ["okrId", "description", "assignee", "dueDate", "priority", "weightage", "status", "progress"];
+    const note    = ["# okrId must match an existing OKR ID; assignee optional (email); dueDate optional (YYYY-MM-DD); priority optional (High/Medium/Low, defaults Medium); weightage 0–100; status optional (Completed/Ongoing/On Hold/Yet to Start); On Hold leaves due date and progress blank", "", "", "", "", "", "", ""];
+    const sample  = ["OPS-OKR-001", "Conduct monthly review meeting", "manager@example.com", "2026-09-30", "Medium", "30", "Ongoing", "0"];
     const csv = [headers, note, sample].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -670,7 +697,7 @@ export default function ActionPlan() {
       if (u.name)  nameToId[u.name.toLowerCase()]   = u.id;
     }
 
-    type ParsedRow = { rowNum: number; okrId: string; description: string; assigneeId: string; dueDate: string; priority: Priority; weightage: number; progress: number };
+    type ParsedRow = { rowNum: number; okrId: string; description: string; assigneeId: string; dueDate: string; priority: Priority; weightage: number; status: APStatus; progress: number };
     const validRows: ParsedRow[] = [];
     const rowResults: BulkRowResult[] = [];
     const total = dataLines.length;
@@ -689,11 +716,15 @@ export default function ActionPlan() {
       const dueDate      = col(cells, "duedate");
       const priorityRaw  = col(cells, "priority");
       const weightageRaw = col(cells, "weightage");
+      const statusRaw    = col(cells, "status");
       const progressRaw  = col(cells, "progress");
       const weightage    = parseFloat(weightageRaw);
       const progress     = progressRaw ? parseFloat(progressRaw) : 0;
 
+      const status = normalizeStatus(statusRaw, progress);
       const rowErrors: string[] = [];
+      if (statusRaw && !STATUSES.some((s) => s.toLowerCase() === statusRaw.toLowerCase()))
+        rowErrors.push(`status "${statusRaw}" is invalid — must be Completed, Ongoing, On Hold or Yet to Start`);
 
       if (!okrId)                          rowErrors.push("okrId is required");
       else if (!allowedOkrIds.has(okrId))  rowErrors.push(`OKR ID "${okrId}" does not match any existing OKR`);
@@ -721,7 +752,7 @@ export default function ActionPlan() {
       if (rowErrors.length > 0) {
         rowResults.push({ rowNum, okrId, description, status: "failed", error: rowErrors.join("; ") });
       } else {
-        validRows.push({ rowNum, okrId, description, assigneeId, dueDate, priority, weightage, progress });
+        validRows.push({ rowNum, okrId, description, assigneeId, dueDate, priority, weightage, status, progress });
         rowResults.push({ rowNum, okrId, description, status: "complete" });
       }
 
@@ -745,7 +776,9 @@ export default function ActionPlan() {
         dueDate:     r.dueDate,
         priority:    r.priority,
         weightage:   r.weightage,
+        status:      r.status,
         progress:    r.progress,
+        remarks:     [],
         _parsed:     true as const,
       };
     });
@@ -785,10 +818,10 @@ export default function ActionPlan() {
     register: addReg, handleSubmit: addSubmit, reset: addReset,
     setValue: addSet, watch: addWatch,
     formState: { errors: addErr },
-  } = useForm<RowForm>({ resolver: makeResolver(rowSchema), defaultValues: { priority: "Medium", weightage: 0, progress: 0 } });
+  } = useForm<RowForm>({ resolver: makeResolver(rowSchema), defaultValues: { priority: "Medium", weightage: 0, status: "Ongoing", progress: 0 } });
 
   function openAdd() {
-    addReset({ okrId: "", description: "", assignee: "", dueDate: "", priority: "Medium", weightage: 0, progress: 0 });
+    addReset({ okrId: "", description: "", assignee: "", dueDate: "", priority: "Medium", weightage: 0, status: "Ongoing", progress: 0 });
     loadSelects();
     setAddOpen(true);
   }
@@ -807,7 +840,9 @@ export default function ActionPlan() {
         dueDate:     data.dueDate,
         priority:    data.priority,
         weightage:   data.weightage,
+        status:      data.status,
         progress:    data.progress,
+        remarks:     [],
       },
     ]);
     setAddOpen(false);
@@ -822,7 +857,7 @@ export default function ActionPlan() {
   } = useForm<RowForm>({ resolver: makeResolver(rowSchema) });
 
   function openEdit(row: APRow) {
-    editReset({ okrId: row.okrId, description: row.description, assignee: row.assignee, dueDate: row.dueDate, priority: normalizePriority(row.priority), weightage: row.weightage, progress: row.progress });
+    editReset({ okrId: row.okrId, description: row.description, assignee: row.assignee, dueDate: row.dueDate, priority: normalizePriority(row.priority), weightage: row.weightage, status: row.status, progress: row.progress });
     loadSelects();
     setEditRow(row);
   }
@@ -841,10 +876,11 @@ export default function ActionPlan() {
       "OKR ID":                   r.okrId,
       "Action Plan Description":  r.description,
       "Assignee":                 userName(r.assignee),
-      "Due Date":                 r.dueDate,
+      "Due Date":                 r.status === "On Hold" ? "" : r.dueDate,
       "Priority":                 normalizePriority(r.priority),
       "Weightage (%)":            r.weightage,
-      "Progress (%)":             r.progress,
+      "Status":                   r.status,
+      "Progress (%)":             r.status === "On Hold" ? "" : r.progress,
       "Remarks":                  (r.remarks ?? []).map((rk) => rk.text).join(" | "),
     }));
     const ws = XLSX.utils.json_to_sheet(data);
@@ -947,6 +983,7 @@ export default function ActionPlan() {
                           { col: "dueDate",     required: false, desc: "Target completion date in YYYY-MM-DD format (YYYY-MM-DD). Leave blank if no due date.", allowed: "date" },
                           { col: "priority",    required: false, desc: "Action plan priority. Defaults to Medium if omitted.", allowed: [...PRIORITIES] },
                           { col: "weightage",   required: true,  desc: "Percentage weighting. Must be a number between 0 and 100.", allowed: "number" },
+                          { col: "status",      required: false, desc: "Completed, Ongoing, On Hold or Yet to Start. If omitted, inferred from progress. On Hold leaves due date and progress blank.", allowed: [...STATUSES] },
                           { col: "progress",    required: false, desc: "Current completion percentage. Defaults to 0 if omitted.", allowed: "number" },
                         ];
 
@@ -1227,10 +1264,24 @@ export default function ActionPlan() {
                 {addErr.assignee && <p className="text-xs text-red-500">{addErr.assignee.message}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Due Date <span className="text-red-500">*</span></Label>
-                <Input {...addReg("dueDate")} type="date" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
-                {addErr.dueDate && <p className="text-xs text-red-500">{addErr.dueDate.message}</p>}
+                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Due Date {addWatch("status") !== "On Hold" && <span className="text-red-500">*</span>}</Label>
+                {addWatch("status") === "On Hold" ? (
+                  <Input aria-label="Due Date" type="date" value="" disabled className="h-9 text-sm border-slate-200 dark:border-slate-700" />
+                ) : (
+                  <Input {...addReg("dueDate")} aria-label="Due Date" type="date" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
+                )}
+                {addWatch("status") !== "On Hold" && addErr.dueDate && <p className="text-xs text-red-500">{addErr.dueDate.message}</p>}
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Status</Label>
+              <Select value={addWatch("status")} onValueChange={(v) => addSet("status", v as APStatus, { shouldValidate: true })}>
+                <SelectTrigger aria-label="Status" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus:ring-brand-400"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
@@ -1241,8 +1292,12 @@ export default function ActionPlan() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Progress (%)</Label>
-                <Input {...addReg("progress")} type="number" min={0} max={100} placeholder="0–100" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
-                {addErr.progress && <p className="text-xs text-red-500">{addErr.progress.message}</p>}
+                {addWatch("status") === "On Hold" ? (
+                  <Input aria-label="Progress (%)" type="number" value="" disabled className="h-9 text-sm border-slate-200 dark:border-slate-700" />
+                ) : (
+                  <Input {...addReg("progress")} aria-label="Progress (%)" type="number" min={0} max={100} placeholder="0–100" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
+                )}
+                {addWatch("status") !== "On Hold" && addErr.progress && <p className="text-xs text-red-500">{addErr.progress.message}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Priority <span className="text-red-500">*</span></Label>
@@ -1310,10 +1365,24 @@ export default function ActionPlan() {
                 {editErr.assignee && <p className="text-xs text-red-500">{editErr.assignee.message}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Due Date <span className="text-red-500">*</span></Label>
-                <Input {...editReg("dueDate")} type="date" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
-                {editErr.dueDate && <p className="text-xs text-red-500">{editErr.dueDate.message}</p>}
+                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Due Date {editWatch("status") !== "On Hold" && <span className="text-red-500">*</span>}</Label>
+                {editWatch("status") === "On Hold" ? (
+                  <Input aria-label="Due Date" type="date" value="" disabled className="h-9 text-sm border-slate-200 dark:border-slate-700" />
+                ) : (
+                  <Input {...editReg("dueDate")} aria-label="Due Date" type="date" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
+                )}
+                {editWatch("status") !== "On Hold" && editErr.dueDate && <p className="text-xs text-red-500">{editErr.dueDate.message}</p>}
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Status</Label>
+              <Select value={editWatch("status")} onValueChange={(v) => editSet("status", v as APStatus, { shouldValidate: true })}>
+                <SelectTrigger aria-label="Status" className="h-9 text-sm border-slate-200 dark:border-slate-700 focus:ring-brand-400"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
@@ -1324,8 +1393,12 @@ export default function ActionPlan() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Progress (%)</Label>
-                <Input {...editReg("progress")} type="number" min={0} max={100} className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
-                {editErr.progress && <p className="text-xs text-red-500">{editErr.progress.message}</p>}
+                {editWatch("status") === "On Hold" ? (
+                  <Input aria-label="Progress (%)" type="number" value="" disabled className="h-9 text-sm border-slate-200 dark:border-slate-700" />
+                ) : (
+                  <Input {...editReg("progress")} aria-label="Progress (%)" type="number" min={0} max={100} className="h-9 text-sm border-slate-200 dark:border-slate-700 focus-visible:ring-brand-400" />
+                )}
+                {editWatch("status") !== "On Hold" && editErr.progress && <p className="text-xs text-red-500">{editErr.progress.message}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Priority <span className="text-red-500">*</span></Label>
@@ -1397,7 +1470,7 @@ export default function ActionPlan() {
               onClick={() => {
                 if (progressPending) {
                   setRows((prev) => prev.map((r) =>
-                    r.id === progressPending.rowId ? { ...r, progress: progressPending.newVal } : r
+                    r.id === progressPending.rowId && r.status !== "On Hold" ? { ...r, progress: progressPending.newVal } : r
                   ));
                   setProgressPending(null);
                 }
@@ -1731,13 +1804,12 @@ export default function ActionPlan() {
         </Select>
 
         <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="h-7 text-xs w-36 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
+          <SelectTrigger aria-label="Filter by status" className="h-7 text-xs w-36 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="__all__">All Statuses</SelectItem>
-            <SelectItem value="completed">Completed (100%)</SelectItem>
-            <SelectItem value="pending">Pending (&lt;100%)</SelectItem>
+            {STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
           </SelectContent>
         </Select>
 
@@ -1858,10 +1930,7 @@ export default function ActionPlan() {
               const isExpanded = expandedIds.has(row.id);
               const status = deadlineStatus(row, today);
               const rowStyle = DEADLINE_STYLES[status] || `hover:bg-slate-50/60 dark:hover:bg-slate-800/50 ${selectedIds.has(row.id) ? "bg-brand-50/30" : ""} ${isExpanded ? "bg-brand-50/20 dark:bg-brand-900/10" : ""}`;
-              const assigneeName = userName(row.assignee);
-              const dueDateStr = row.dueDate
-                ? new Date(row.dueDate + "T00:00:00").toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
-                : "—";
+              const onHold = row.status === "On Hold";
               return (
               <Fragment key={row.id}>
               <tr className={`transition-colors ${rowStyle}`} style={{ verticalAlign: "top" }} data-testid="action-plan-row" data-ap-row-id={row.id} data-deadline-status={status}>
@@ -1891,7 +1960,7 @@ export default function ActionPlan() {
                 </td>
                 {/* Due Date */}
                 <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                  {row.dueDate
+                  {onHold ? null : row.dueDate
                     ? new Date(row.dueDate + "T00:00:00").toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
                     : "—"}
                 </td>
@@ -1916,9 +1985,21 @@ export default function ActionPlan() {
                 </td>
                 {/* Weightage */}
                 <td className="px-4 py-3 text-center text-sm font-semibold text-slate-700 dark:text-slate-300">{row.weightage}%</td>
+                {/* Status */}
+                <td className="px-4 py-3 text-center">
+                  <Select value={row.status} onValueChange={(value) => {
+                    setProgressDraft((prev) => { const next = { ...prev }; delete next[row.id]; return next; });
+                    setRows((prev) => prev.map((r) => r.id === row.id ? { ...r, status: value as APStatus } : r));
+                  }}>
+                    <SelectTrigger aria-label={`Status for ${row.apId}`} className={`h-7 text-xs font-semibold border-0 ${STATUS_BADGE[row.status]}`}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </td>
                 {/* Progress */}
                 <td className="px-4 py-3">
-                  <div className="flex flex-col items-center gap-1">
+                  {!onHold && <div className="flex flex-col items-center gap-1">
                     <div className="flex items-center gap-0.5">
                       <input
                         type="number"
@@ -1973,7 +2054,7 @@ export default function ActionPlan() {
                         style={{ width: `${Math.min(row.progress, 100)}%` }}
                       />
                     </div>
-                  </div>
+                  </div>}
                 </td>
                 {/* Remark */}
                 <td className="px-4 py-3">

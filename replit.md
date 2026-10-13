@@ -33,6 +33,12 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 _Describe the high-level user-facing capabilities of this app once they exist._
 
+- Task Management includes Workload Tracker in both frontends: Workload Dashboard, Routine work update, and Activity Calendar.
+- Daily workload adds the selected weekday’s routine hours to each open assigned master list task’s total estimated hours divided by the inclusive calendar days from registration through due date. Task hours only apply within that date range, including weekends. Tasks missing estimates or a valid date range are flagged for completion in the master list. Completed, archived, and parking lot tasks are excluded from workload. Subtasks inherit a missing department or person in charge from their parent; task creators are not treated as assignees.
+- The department filter defaults to the current user's subdepartment, falling back to their parent department. Parent filters include descendants. Calendar entries use live master list due dates.
+- Routine jobs are stored in `routine_work`. Admins manage their own departments (including descendants and their secondary department); Super Admins and designated all-department management can manage every department. Ordinary staff have read access.
+- Apply the additive SQL in `lib/db/migrations/20261013_workload_tracker.sql` and `lib/db/migrations/20261013_task_estimated_hours.sql` to an existing deployment, or use the usual Drizzle schema push. Existing task estimates remain unset until entered. Verify with `pnpm --filter @workspace/api-server run test:workload` (isolated database schema) and `pnpm --filter @workspace/task-manager run test:workload` (desktop and mobile).
+
 ## User preferences
 
 _Populate as you build — explicit user instructions worth remembering across sessions._
