@@ -1,4 +1,4 @@
-import { check, numeric, pgTable, text, timestamp, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, index, numeric, pgTable, text, timestamp, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -29,10 +29,14 @@ export const tasksTable = pgTable("tasks", {
   remarks: text("remarks"),
   parentTaskId: varchar("parent_task_id").references((): AnyPgColumn => tasksTable.id, { onDelete: "cascade" }),
   source: varchar("source", { length: 50 }),
+  // Opaque ODOS contract or SRF id (synced via the Lenog relay); no foreign key, ODOS owns it.
+  odosContractId: varchar("odos_contract_id", { length: 64 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (table) => [
   check("tasks_estimated_hours_check", sql`${table.estimatedHours} IS NULL OR ${table.estimatedHours} > 0`),
+  index("tasks_odos_contract_idx").on(table.odosContractId),
+  index("tasks_updated_at_id_idx").on(table.updatedAt, table.id),
 ]);
 
 export const taskRemarksTable = pgTable("task_remarks", {

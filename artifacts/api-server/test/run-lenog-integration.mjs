@@ -19,7 +19,7 @@ try {
   const result = spawnSync(process.execPath, ["--test", outfile], {
     stdio: "inherit",
     // Lenog, the JWKS and the role lookup are all faked; nothing touches the network or database.
-    env: { ...process.env, DATABASE_URL: "postgresql://unused@localhost/unused" },
+    env: { ...process.env, DATABASE_URL: "postgresql://unused@localhost/unused", NODE_ENV: "production", LOG_LEVEL: "silent" },
   });
   process.exitCode = result.status ?? 1;
 } finally {

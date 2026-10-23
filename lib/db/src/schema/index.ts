@@ -10,3 +10,4 @@ export * from "./strategicData";
 export * from "./progressSnapshots";
 export * from "./apProgressHistory";
 export * from "./routineWork";
+export * from "./odos";

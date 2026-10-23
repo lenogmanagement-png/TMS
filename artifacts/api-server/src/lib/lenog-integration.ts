@@ -35,7 +35,7 @@ const TOKEN_ERROR_MESSAGES: Record<string, string> = {
   invalid_scope: "Lenog rejected the requested scope.",
 };
 
-class TokenError extends Error {
+export class TokenError extends Error {
   constructor(
     readonly httpStatus: number | undefined,
     readonly code: string,
@@ -98,12 +98,24 @@ export function createLenogIntegrationClient(
     return token.accessToken;
   }
 
-  async function callStatus(settings: LenogIntegrationSettings, token: string): Promise<Response> {
-    return fetchImpl(`${settings.issuer}/integration/v1/status`, {
+  function call(settings: LenogIntegrationSettings, path: string, token: string): Promise<Response> {
+    return fetchImpl(`${settings.issuer}${path}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       redirect: "manual",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+  }
+
+  // GET a Lenog integration path (e.g. "/integration/v1/links") with the cached token.
+  // A 401 means Lenog no longer accepts the cached token: refetch it once.
+  // Throws TokenError when no token can be obtained.
+  async function get(settings: LenogIntegrationSettings, path: string): Promise<Response> {
+    let res = await call(settings, path, await getToken(settings));
+    if (res.status === 401) {
+      res = await call(settings, path, await getToken(settings, true));
+      if (res.status === 401) cached = null;
+    }
+    return res;
   }
 
   async function checkStatus(): Promise<LenogStatusResult> {
@@ -112,14 +124,9 @@ export function createLenogIntegrationClient(
       return { ok: false, stage: "config", error: "not_configured", message: "SSO_ISSUER, SSO_CLIENT_ID and SSO_CLIENT_SECRET must be set." };
     }
     try {
-      let res = await callStatus(settings, await getToken(settings));
-      // A 401 means Lenog no longer accepts the cached token: refetch it once.
-      if (res.status === 401) {
-        res = await callStatus(settings, await getToken(settings, true));
-      }
+      const res = await get(settings, "/integration/v1/status");
       const body = (await res.json().catch(() => null)) as Record<string, any> | null;
       if (res.status !== 200 || body?.ok !== true) {
-        if (res.status === 401) cached = null;
         return {
           ok: false,
           stage: "status",
@@ -142,7 +149,14 @@ export function createLenogIntegrationClient(
     }
   }
 
-  return { checkStatus };
+  return {
+    checkStatus,
+    get: (path: string) => {
+      const settings = getSettings();
+      if (!settings) throw new TokenError(undefined, "not_configured", "SSO_ISSUER, SSO_CLIENT_ID and SSO_CLIENT_SECRET must be set.");
+      return get(settings, path);
+    },
+  };
 }
 
 export const lenogIntegrationClient = createLenogIntegrationClient();
