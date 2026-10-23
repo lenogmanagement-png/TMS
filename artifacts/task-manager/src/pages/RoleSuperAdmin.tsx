@@ -2,6 +2,7 @@ import { Shield } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { AccessRightsCard } from "@/components/AccessRightsCard";
+import { LenogIntegrationCard } from "@/components/LenogIntegrationCard";
 
 const FR_WEIGHTS = [0.1, 1, 1, 1];
 
@@ -51,6 +52,8 @@ export default function RoleSuperAdmin() {
       </div>
 
       <AccessRightsCard role="super_admin" />
+
+      <LenogIntegrationCard />
 
       <UserTable users={users} isLoading={isLoading} emptyLabel="No Super Admins assigned yet." avatarColor="bg-amber-100 text-amber-700" />
     </div>
