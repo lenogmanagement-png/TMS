@@ -5,6 +5,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { authMiddleware } from "./middlewares/authMiddleware";
+import { createLenogIntegrationInboundRouter } from "./routes/lenog-integration";
 
 const app: Express = express();
 
@@ -28,6 +29,9 @@ app.use(
   }),
 );
 app.use(cors({ credentials: true, origin: true }));
+// Lenog server-to-server calls authenticate with a Bearer JWT only, so they are
+// mounted ahead of cookies and session auth.
+app.use("/api/lenog-integration/v1", createLenogIntegrationInboundRouter());
 app.use(cookieParser());
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
