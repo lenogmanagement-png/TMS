@@ -1717,9 +1717,10 @@ export default function TaskList() {
                 const picName = task.picUserId ? (userMap.get(task.picUserId) ?? "—") : null;
                 const picOutOfDept = task.picUserId != null && !validPicUsers.some((u) => u.id === task.picUserId);
                 const overdue = isOverdue(task, today);
-                const rowBackground = overdue
-                  ? "bg-red-100 hover:bg-red-200 dark:bg-red-900/40 dark:hover:bg-red-900/60"
-                  : "hover:bg-brand-50/40";
+                const rowBackground = "hover:bg-brand-50/40";
+                const dueDateColors = overdue
+                  ? "border-red-300 dark:border-red-700 bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300"
+                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300";
 
                 return viewMode === "summarize" ? (
                   <motion.li
@@ -1800,7 +1801,7 @@ export default function TaskList() {
                         onChange={(e) =>
                           updateTask.mutate({ id: task.id, data: { dueDate: e.target.value || null } })
                         }
-                        className="h-7 w-full border border-slate-200 dark:border-slate-700 rounded-md px-2 text-xs text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                        className={`h-7 w-full border rounded-md px-2 text-xs focus:outline-none focus:ring-1 focus:ring-brand-400 ${dueDateColors}`}
                       />
                       {task.closureDueDate && task.dueDate && new Date(task.dueDate).getTime() !== new Date(task.closureDueDate).getTime() && (
                         <Tooltip delayDuration={100}>
@@ -1930,7 +1931,7 @@ export default function TaskList() {
                         onChange={(e) =>
                           updateTask.mutate({ id: task.id, data: { dueDate: e.target.value || null } })
                         }
-                        className="h-7 w-full border border-slate-200 dark:border-slate-700 rounded-md px-2 text-xs text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                        className={`h-7 w-full border rounded-md px-2 text-xs focus:outline-none focus:ring-1 focus:ring-brand-400 ${dueDateColors}`}
                       />
                       {task.closureDueDate && task.dueDate && new Date(task.dueDate).getTime() !== new Date(task.closureDueDate).getTime() && (
                         <Tooltip delayDuration={100}>
