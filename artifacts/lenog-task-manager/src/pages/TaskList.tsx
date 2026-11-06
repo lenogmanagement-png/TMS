@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { TaskForm, type UserOption } from "@/components/TaskForm";
 import { WORKLOAD_QUERY_KEY } from "@/lib/workload-tracker";
+import { PriorityBadge, StatusBadge } from "@/components/lenog/LenogUI";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,14 +69,7 @@ function customStatusLabel(value: string | null | undefined) {
 }
 
 function StatusDotLabel({ value }: { value: string | null | undefined }) {
-  return (
-    <div className="flex items-center gap-2.5 flex-1 min-w-0">
-      <span className={`inline-block w-2.5 h-2.5 rounded-full flex-shrink-0 ${value ? customStatusDot(value) : "bg-slate-400"}`} />
-      <span className={`text-xs font-medium truncate ${value ? "text-slate-800 dark:text-slate-200" : "text-slate-400"}`}>
-        {value ? customStatusLabel(value) : "— Select —"}
-      </span>
-    </div>
-  );
+  return <div className="flex-1 min-w-0"><StatusBadge value={value ? customStatusLabel(value) : "Select status"}/></div>;
 }
 
 type UserRecord = {
@@ -1782,7 +1776,7 @@ export default function TaskList() {
                           updateTask.mutate({ id: task.id, data: { currentStatus: val || null } })
                         }
                       >
-                        <SelectTrigger className="h-7 min-w-0 w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-none focus:ring-1 focus:ring-brand-400 rounded-full px-2.5 cursor-pointer [&>svg]:opacity-100 [&>svg]:text-slate-500 [&>svg]:flex-shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">
+                        <SelectTrigger className="h-7 min-w-0 w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-none focus:ring-1 focus:ring-brand-400 rounded-md px-2.5 cursor-pointer [&>svg]:opacity-100 [&>svg]:text-slate-500 [&>svg]:flex-shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">
                           <StatusDotLabel value={task.currentStatus} />
                         </SelectTrigger>
                         <SelectContent>
@@ -1863,10 +1857,7 @@ export default function TaskList() {
                         }}
                       />
                     </div>
-                    <div className={`flex items-center justify-center gap-1.5 text-sm font-medium ${priorityConfig.color}`}>
-                      <PriorityIcon size={14} />
-                      <span>{priorityConfig.label}</span>
-                    </div>
+                    <div className="flex justify-center"><PriorityBadge value={task.priority}/></div>
                     <div className="flex justify-center">
                       {parentName ? (
                         <span className="inline-block px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 text-xs font-medium truncate max-w-full">
@@ -1892,7 +1883,7 @@ export default function TaskList() {
                           updateTask.mutate({ id: task.id, data: { previousStatus: val || null } })
                         }
                       >
-                        <SelectTrigger className="h-7 min-w-0 w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-none focus:ring-1 focus:ring-brand-400 rounded-full px-2.5 cursor-pointer [&>svg]:opacity-100 [&>svg]:text-slate-500 [&>svg]:flex-shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">
+                        <SelectTrigger className="h-7 min-w-0 w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-none focus:ring-1 focus:ring-brand-400 rounded-md px-2.5 cursor-pointer [&>svg]:opacity-100 [&>svg]:text-slate-500 [&>svg]:flex-shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">
                           <StatusDotLabel value={task.previousStatus} />
                         </SelectTrigger>
                         <SelectContent>
@@ -1911,7 +1902,7 @@ export default function TaskList() {
                           updateTask.mutate({ id: task.id, data: { currentStatus: val || null } })
                         }
                       >
-                        <SelectTrigger className="h-7 min-w-0 w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-none focus:ring-1 focus:ring-brand-400 rounded-full px-2.5 cursor-pointer [&>svg]:opacity-100 [&>svg]:text-slate-500 [&>svg]:flex-shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">
+                        <SelectTrigger className="h-7 min-w-0 w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-none focus:ring-1 focus:ring-brand-400 rounded-md px-2.5 cursor-pointer [&>svg]:opacity-100 [&>svg]:text-slate-500 [&>svg]:flex-shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">
                           <StatusDotLabel value={task.currentStatus} />
                         </SelectTrigger>
                         <SelectContent>

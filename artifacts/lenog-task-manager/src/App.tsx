@@ -12,6 +12,7 @@ import LandingPage from "@/pages/LandingPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import DevLoginPage from "@/pages/DevLoginPage";
 import Dashboard from "@/pages/Dashboard";
+import OpenActions from "@/pages/OpenActions";
 import TaskList from "@/pages/TaskList";
 import TaskDetail from "@/pages/TaskDetail";
 import WorkloadTracker from "@/pages/WorkloadTracker";
@@ -183,6 +184,9 @@ function Router() {
       <Route path="/dev-login" component={DevLoginPage} />
       <Route path="/dashboard">
         {() => <ProtectedRoute component={Dashboard} section="dashboard" />}
+      </Route>
+      <Route path="/open-actions">
+        {() => <ProtectedRoute component={OpenActions} section="master_list" />}
       </Route>
       <Route path="/tasks">
         {() => <ProtectedRoute component={TaskList} section="master_list" />}

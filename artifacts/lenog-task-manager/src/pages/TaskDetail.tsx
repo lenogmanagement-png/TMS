@@ -9,6 +9,8 @@ import { WORKLOAD_QUERY_KEY } from "@/lib/workload-tracker";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Trash2, Calendar, AlertCircle } from "lucide-react";
 import { motion } from "framer-motion";
+import { TaskSummary, TaskTimeline } from "@/components/lenog/TaskSummary";
+import { PageHeader } from "@/components/lenog/LenogUI";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 export default function TaskDetail() {
@@ -125,7 +127,7 @@ export default function TaskDetail() {
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="max-w-2xl mx-auto space-y-6 pb-8"
+      className="max-w-7xl mx-auto space-y-5 pb-8"
     >
       <div className="flex items-center justify-between">
         <Button variant="ghost" asChild className="-ml-4 text-slate-500 dark:text-slate-400 hover:text-slate-900 font-medium">
@@ -145,6 +147,8 @@ export default function TaskDetail() {
         </Button>
       </div>
 
+      <PageHeader title="TASK DETAILS" />
+      <TaskSummary task={task} departmentName={allDepartments.find(d => d.id === task.departmentId)?.name ?? "Unassigned"} userName={id => { const u = allUsers.find(u => u.id === id); return u ? [u.firstName,u.lastName].filter(Boolean).join(" ") || u.email || "Unnamed user" : id ? "User unavailable" : "Unassigned"; }} />
       <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
         <div className="p-6 md:p-8 bg-slate-50/50 border-b border-slate-100 dark:border-slate-700/50 flex items-start justify-between">
           <div>
@@ -170,6 +174,7 @@ export default function TaskDetail() {
           />
         </div>
       </div>
+      <TaskTimeline task={task} />
       <ConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}

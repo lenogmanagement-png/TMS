@@ -54,3 +54,11 @@ _Populate as you build — sharp edges, "always run X before Y" rules._
 ## Pointers
 
 - See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+
+## LENOG UI standard
+
+Both Task MS frontends use the corporate teal tokens in `src/index.css`, the application shell in `src/components/layout/AppLayout.tsx`, and shared UI rules in `src/lenog.css`. Dashboard and task detail cards reuse `src/components/lenog`. Keep changes aligned across both frontends.
+
+Dashboard filters are local presentation state. Counts include tasks marked completed in the current period and archived completed tasks, and exclude parking lot records. The reporting year filters registration dates; the completion trend uses recorded `completedAt` dates only. PDF export opens the browser print dialog. Open Action Items reads existing meeting and parking lot tasks and retains their source workflows and statuses; it does not add verification/evidence fields or duplicate CAPA records. The existing My Tasks workspace retains its subtask actions.
+
+Run the read-only UI browser checks with `pnpm --filter @workspace/task-manager exec playwright test --config playwright.lenog.config.ts --workers=1`. They mock API responses, exercise both frontend variants, and assert dashboard filtering produces no writes. No database migrations are required.

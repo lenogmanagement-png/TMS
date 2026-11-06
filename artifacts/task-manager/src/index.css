@@ -40,17 +40,17 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  /* Brand colour scale — forest green #2E7D32 */
-  --color-brand-50: #e8f5e9;
-  --color-brand-100: #c8e6c9;
-  --color-brand-200: #a5d6a7;
-  --color-brand-300: #81c784;
-  --color-brand-400: #4caf50;
-  --color-brand-500: #388e3c;
-  --color-brand-600: #2E7D32;
-  --color-brand-700: #1b5e20;
-  --color-brand-800: #145214;
-  --color-brand-900: #0a3d0a;
+  /* LENOG corporate teal scale #00856a */
+  --color-brand-50: #edf7f4;
+  --color-brand-100: #d6ede6;
+  --color-brand-200: #b2dcd0;
+  --color-brand-300: #87cbbb;
+  --color-brand-400: #42ad94;
+  --color-brand-500: #159578;
+  --color-brand-600: #00856a;
+  --color-brand-700: #086b56;
+  --color-brand-800: #0c5143;
+  --color-brand-900: #0c3028;
 }
 
 :root {
@@ -63,9 +63,9 @@
   
   --border: 214 32% 91%;
   --input: 214 32% 91%;
-  --ring: 123 46% 34%;
+  --ring: 168 100% 26%;
   
-  --primary: 123 46% 34%; /* Brand forest green #2E7D32 */
+  --primary: 168 100% 26%; /* LENOG corporate teal #00856a */
   --primary-foreground: 0 0% 100%;
   
   --secondary: 214 32% 91%;

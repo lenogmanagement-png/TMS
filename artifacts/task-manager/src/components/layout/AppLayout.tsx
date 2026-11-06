@@ -1,8 +1,8 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@workspace/replit-auth-web";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
-import { useGetCurrentAuthUser } from "@workspace/api-client-react";
-import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home, Code2 } from "lucide-react";
+import { useGetCurrentAuthUser, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
+import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home, Code2, PanelLeft } from "lucide-react";
 import { HiSquares2X2, HiFlag, HiQueueList, HiInbox, HiArchiveBox, HiCalendarDays, HiRectangleStack, HiCheckCircle, HiUsers, HiShieldCheck, HiStar, HiCog6Tooth, HiUser, HiBuildingOffice2, HiChartBarSquare, HiTableCells, HiRectangleGroup, HiBriefcase } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -10,7 +10,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useTheme } from "@/hooks/useTheme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import logoImg from "@assets/image_1785910827473.png";
+import { LenogBrand } from "@/components/lenog/LenogUI";
 import { AccessRequestPopup } from "@/components/AccessRequestPopup";
 
 // Lenog Operating System home (staff SSO portal). Override with VITE_SSO_PORTAL_URL.
@@ -135,6 +135,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const parametersActive = ["/parameters/departments", "/parameters/job-role", "/parameters/management"].includes(location);
   const settingsActive = location === "/users" || location.startsWith("/users/") || location.startsWith("/role-access") || location.startsWith("/settings/");
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(() => location.startsWith("/archive"));
   const [archiveMgmtOpen, setArchiveMgmtOpen] = useState(false);
@@ -169,7 +170,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }, [location, parametersActive, settingsActive]);
 
   const { data: authData } = useGetCurrentAuthUser({
-    query: { refetchInterval: 60_000 },
+    query: { queryKey: getGetCurrentAuthUserQueryKey(), refetchInterval: 60_000 },
   });
   const currentUser = authData?.user ?? null;
   const currentUserRole = currentUser?.role ?? null;
@@ -253,15 +254,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, []);
 
-  const navActive = isDark
-    ? "bg-[#1D3A2A] text-[#7ED6A0] font-semibold"
-    : "bg-[#2E4D22] text-white font-semibold";
-  const navInactive = isDark
-    ? "text-white/70 hover:bg-[#1D3A2A] hover:text-[#7ED6A0]"
-    : "text-white/80 hover:bg-[#243D1A] hover:text-white";
-  const navSubInactive = isDark
-    ? "text-white/55 hover:bg-[#1D3A2A] hover:text-[#7ED6A0]"
-    : "text-white/65 hover:bg-[#243D1A] hover:text-white";
+  const navActive = "bg-white/15 text-white font-semibold border-l-2 border-emerald-400";
+  const navInactive = "text-white/80 hover:bg-white/10 hover:text-white";
+  const navSubInactive = "text-white/65 hover:bg-white/10 hover:text-white";
 
   const renderNavItems = ({ mobile = false }: { mobile?: boolean }) => (
     <>
@@ -274,7 +269,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           data-testid="nav-dashboard"
         >
           <HiSquares2X2 size={17} />
-          <span>Dashboard</span>
+          <span>Task MS Dashboard</span>
         </Link>
       )}
       {can("management") && (
@@ -421,8 +416,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             data-testid="nav-tasks"
           >
             <HiQueueList size={17} />
-            <span>Master List</span>
+            <span>All Tasks / Master List</span>
           </Link>
+          {can("dashboard") && <Link href="/dashboard?tab=my-tasks" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2 rounded-md ${navInactive}`}><HiUser size={17} /><span>My Tasks</span></Link>}
+          {(can("meeting_tracker") || can("parking_lot")) && <Link href="/open-actions" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2 rounded-md ${location === "/open-actions" ? navActive : navInactive}`}><HiCheckCircle size={17} /><span>Open Action Items</span></Link>}
           <button
             type="button"
             onClick={() => setWorkloadTrackerOpen((value) => !value)}
@@ -644,26 +641,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="h-[100dvh] flex bg-[#F7F7F7] dark:bg-slate-950 overflow-hidden">
+    <div className={`lenog-app h-[100dvh] flex bg-[#f5f7f8] dark:bg-slate-950 overflow-hidden ${collapsed ? "sidebar-collapsed" : ""}`}>
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 bg-white p-2">Skip to content</a>
       {/* Desktop Sidebar */}
-      <aside
-        className="hidden md:flex flex-col w-64 shrink-0 px-4 py-6 overflow-y-auto scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-        style={{ background: isDark ? "#0F1E17" : "linear-gradient(180deg, #182813 0%, #1E3118 100%)" }}
-      >
-        <div className="flex items-center gap-2 px-2 mb-16">
-          <div
-            aria-label="Lenog logo"
-            style={{
-              width: 48, height: 48, flexShrink: 0,
-              backgroundImage: `url(${logoImg})`,
-              backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center",
-              backgroundColor: isDark ? "#0F1E17" : "#182813",
-              backgroundBlendMode: "lighten",
-            }}
-          />
-          <span className="text-xl font-bold text-white tracking-tight">Lenog Task Management</span>
-        </div>
-        <nav className="flex-1 space-y-1">
+      <aside aria-label="Main navigation" className="lenog-sidebar hidden md:flex flex-col shrink-0 overflow-y-auto">
+        <LenogBrand />
+        <nav className="flex-1 space-y-1 px-2 py-3">
           {renderNavItems({})}
         </nav>
         <div className="mt-4 border-t border-white/20 pt-4">
@@ -683,7 +666,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <header className="md:hidden shrink-0 flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-800 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-md bg-brand-600 flex items-center justify-center text-white font-bold text-sm">T</div>
-            <span className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">Lenog Task Management</span>
+            <span className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">Lenog Task MS</span>
           </div>
           <div className="flex items-center gap-1">
             <a
@@ -714,22 +697,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <Menu size={24} />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-64 p-0 border-0">
+            <SheetContent side="left" className="w-[236px] p-0 border-0">
               <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
-              <div className="flex flex-col h-full px-4 py-6" style={{ background: isDark ? "#0F1E17" : "linear-gradient(180deg, #182813 0%, #1E3118 100%)" }}>
-                <div className="flex items-center gap-2 px-2 mb-16">
-                  <div
-                    aria-label="Lenog logo"
-                    style={{
-                      width: 48, height: 48, flexShrink: 0,
-                      backgroundImage: `url(${logoImg})`,
-                      backgroundSize: "contain", backgroundRepeat: "no-repeat", backgroundPosition: "center",
-                      backgroundColor: isDark ? "#0F1E17" : "#182813",
-                      backgroundBlendMode: "lighten",
-                    }}
-                  />
-                  <span className="text-xl font-bold text-white tracking-tight">Lenog Task Management</span>
-                </div>
+              <div className="lenog-sidebar flex flex-col h-full px-2 py-3" style={{ background: "#0c3028" }}>
+                <LenogBrand />
                 <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
                   {renderNavItems({ mobile: true })}
                 </nav>
@@ -762,17 +733,20 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {/* Desktop top header with user avatar dropdown */}
-        <header className="hidden md:flex shrink-0 items-center justify-end gap-2 px-6 py-3 bg-white dark:bg-slate-800 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 dark:border-slate-700">
+        <header className="lenog-topbar hidden md:flex shrink-0 items-center gap-2 px-5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700">
+          <button type="button" className="lenog-icon-button" onClick={() => setCollapsed(v => !v)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}><PanelLeft size={17} /></button>
           {/* Back to Lenog main page */}
           <a
             href={LENOG_PORTAL_URL}
-            className="flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="flex items-center gap-2 px-2 h-9 text-slate-500 dark:text-slate-400 hover:text-brand-600 text-sm"
             aria-label="Back to Lenog home"
             title="Back to Lenog home"
             data-testid="link-lenog-home"
           >
-            <Home size={18} />
+            <Home size={15} /><span>Home</span>
           </a>
+          <div className="flex-1" />
+          <button type="button" className="lenog-icon-button" aria-label="Refresh data" onClick={() => { void qc.invalidateQueries(); }}><RefreshCw size={16} /></button>
           {/* Notification bell */}
           <button
             type="button"
@@ -791,10 +765,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setUserMenuOpen((v) => !v)}
+              aria-label="User profile menu" aria-expanded={userMenuOpen} aria-haspopup="menu"
               className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
-              <div className="text-right">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-none">{currentUser?.firstName || user?.firstName || 'User'}</p>
+              <div className="text-left order-2">
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-none">{[currentUser?.firstName || user?.firstName, currentUser?.lastName || user?.lastName].filter(Boolean).join(" ") || "User"}</p>
                 <span className="inline-flex items-center justify-end gap-1 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   <RoleIcon size={11} />
                   {formatRole(currentUserRole)}
@@ -807,6 +782,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   {currentUser?.firstName?.[0] || user?.firstName?.[0] || user?.email?.[0]?.toUpperCase() || '?'}
                 </div>
               )}
+              <ChevronDown size={14} className="order-3 text-slate-500" />
             </button>
 
             {userMenuOpen && (
@@ -881,7 +857,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         )}
-        <main className="flex-1 overflow-auto p-4 md:p-8">
+        <main id="main-content" className="lenog-main flex-1 overflow-auto p-4 md:p-6">
           <div className="w-full h-full">
             {children}
           </div>
