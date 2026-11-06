@@ -3,7 +3,7 @@ import { useAuth } from "@workspace/replit-auth-web";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useGetCurrentAuthUser, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
 import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home, Code2, PanelLeft } from "lucide-react";
-import { HiSquares2X2, HiFlag, HiQueueList, HiInbox, HiArchiveBox, HiCalendarDays, HiRectangleStack, HiCheckCircle, HiUsers, HiShieldCheck, HiStar, HiCog6Tooth, HiUser, HiBuildingOffice2, HiChartBarSquare, HiTableCells, HiRectangleGroup, HiBriefcase } from "react-icons/hi2";
+import { HiOutlineSquares2X2 as HiSquares2X2, HiOutlineFlag as HiFlag, HiOutlineQueueList as HiQueueList, HiOutlineInbox as HiInbox, HiOutlineArchiveBox as HiArchiveBox, HiOutlineCalendarDays as HiCalendarDays, HiOutlineRectangleStack as HiRectangleStack, HiOutlineCheckCircle as HiCheckCircle, HiOutlineUsers as HiUsers, HiOutlineShieldCheck as HiShieldCheck, HiOutlineStar as HiStar, HiOutlineCog6Tooth as HiCog6Tooth, HiOutlineUser as HiUser, HiOutlineBuildingOffice2 as HiBuildingOffice2, HiOutlineChartBarSquare as HiChartBarSquare, HiOutlineTableCells as HiTableCells, HiOutlineRectangleGroup as HiRectangleGroup, HiOutlineBriefcase as HiBriefcase } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -697,9 +697,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <Menu size={24} />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-[236px] p-0 border-0">
+            <SheetContent side="left" className="w-[var(--lenog-sidebar-width)] p-0 border-0">
               <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
-              <div className="lenog-sidebar flex flex-col h-full px-2 py-3" style={{ background: "#0c3028" }}>
+              <div className="lenog-sidebar flex flex-col h-full px-2 py-3" style={{ background: "var(--lenog-sidebar)" }}>
                 <LenogBrand />
                 <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
                   {renderNavItems({ mobile: true })}
