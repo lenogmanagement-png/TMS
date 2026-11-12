@@ -81,6 +81,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "@workspace/task-bulk": "workspace:*"
   }
 }

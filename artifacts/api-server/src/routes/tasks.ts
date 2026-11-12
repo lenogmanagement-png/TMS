@@ -1,3 +1,4 @@
+import taskBulkRouter from "./task-bulk";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, tasksTable, taskRemarksTable, usersTable } from "@workspace/db";
 import { eq, and, desc, count, ne, isNotNull, sql } from "drizzle-orm";
@@ -11,6 +12,7 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+router.use(taskBulkRouter);
 
 router.get("/tasks/stats", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) {

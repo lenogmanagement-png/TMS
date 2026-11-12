@@ -1,3 +1,4 @@
+import { validateTaskRows, type RowResult as BulkTaskRowResult, type ParsedTaskRow } from "@workspace/task-bulk";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { saveStrategicData } from "@/lib/strategic-storage";
 import { useListTasks, useCreateTask, useDeleteTask, useUpdateTask, useListDepartments, getListTasksQueryKey, getGetTaskStatsQueryKey, useGetCurrentAuthUser } from "@workspace/api-client-react";
@@ -291,8 +292,6 @@ export default function TaskList() {
   const [bulkFile, setBulkFile]             = useState<File | null>(null);
   const [bulkUploading, setBulkUploading]   = useState(false);
   const [bulkProgress, setBulkProgress]     = useState(0);
-  type BulkTaskRowResult = { rowNum: number; description: string; department: string; status: "complete" | "failed"; error?: string };
-  type ParsedTaskRow = { rowNum: number; title: string; description: string; priority: "low" | "medium" | "high"; departmentId: string | null; dueDate?: string; previousStatus?: string; currentStatus?: string; department: string };
   const [bulkResult, setBulkResult]           = useState<{ rows: BulkTaskRowResult[]; totalSuccess: number; totalFailed: number } | null>(null);
   const [bulkPendingRows, setBulkPendingRows] = useState<ParsedTaskRow[]>([]);
   const [bulkConfirmed, setBulkConfirmed]     = useState(false);
@@ -531,178 +530,67 @@ export default function TaskList() {
     }
   }
 
-  function downloadTemplate() {
-    const headers = ["Description", "Priority", "Department", "Sub-Department", "Previous Status", "Current Status", "Due Date (DD/MM/YYYY)"];
-    const sample = ["Users cannot log in via mobile", "high", "Operations", "IT Support", "pending", "in_progress", "30/04/2026"];
-    const note = ["# Previous Status & Current Status valid values: yet_to_start | completed | in_progress | pending | delayed | (leave blank for none)", "", "", "", "", "", ""];
-    const csv = [headers, note, sample].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "bulk_upload_template.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function parseCSVLine(line: string): string[] {
-    const result: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
-        else { inQuotes = !inQuotes; }
-      } else if (ch === ',' && !inQuotes) {
-        result.push(current.trim());
-        current = "";
-      } else {
-        current += ch;
-      }
+  async function downloadTemplate() {
+    try {
+      const { createTaskTemplate } = await import("@workspace/task-bulk/workbook");
+      // Always fetch current configuration instead of embedding example departments.
+      const response = await fetch("/api/departments", { credentials: "include" });
+      if (!response.ok) throw new Error("Could not load departments. Please try again.");
+      const { departments } = await response.json();
+      const workbook = await createTaskTemplate(departments);
+      const data = await workbook.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = "bulk_upload_template.xlsx"; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast({ title: "Template download failed", description: (error as Error).message, variant: "destructive" });
     }
-    result.push(current.trim());
-    return result;
   }
 
   async function processBulkUpload() {
     if (!bulkFile) return;
-    setBulkUploading(true);
-    setBulkProgress(0);
-    setBulkResult(null);
-    setBulkPendingRows([]);
-
-    const text = await bulkFile.text();
-    const lines = text.split(/\r?\n/).filter((l) => l.trim());
-    const [headerLine, ...dataLines] = lines;
-    const headers = parseCSVLine(headerLine).map((h) => h.toLowerCase());
-    const col = (cells: string[], name: string) => (cells[headers.indexOf(name)] ?? "").trim();
-
-    const VALID_PRIORITIES = ["low", "medium", "high"];
-    const VALID_STATUSES = ["yet_to_start", "completed", "in_progress", "pending", "delayed"];
-
-    const validRows: ParsedTaskRow[] = [];
-    const rowResults: BulkTaskRowResult[] = [];
-    const total = dataLines.length;
-
-    for (let i = 0; i < total; i++) {
-      const raw = dataLines[i];
-      if (!raw.trim()) continue;
-      const cells = parseCSVLine(raw);
-      if (cells[0]?.startsWith("#")) continue;
-      if (cells.every((c) => !c.trim())) continue;
-
-      const rowNum = i + 2;
-      const rowErrors: string[] = [];
-
-      const descVal = col(cells, "description");
-      if (!descVal) rowErrors.push("Description is required");
-
-      const prioRaw = col(cells, "priority").toLowerCase();
-      if (prioRaw && !VALID_PRIORITIES.includes(prioRaw)) {
-        rowErrors.push(`Invalid Priority "${prioRaw}" — must be low, medium, or high`);
-      }
-
-      const deptName  = col(cells, "department");
-      const subDeptName = col(cells, "sub-department");
-      let departmentId: string | null = null;
-      let deptDisplay = deptName || "—";
-      if (!deptName) {
-        rowErrors.push("Department is required");
-      } else {
-        const parentDept = allDepartments.find((d) => !d.parentId && d.name.toLowerCase() === deptName.toLowerCase());
-        if (!parentDept) {
-          rowErrors.push(`Department "${deptName}" does not exist`);
-        } else {
-          departmentId = parentDept.id;
-          if (subDeptName) {
-            const sub = allDepartments.find((d) => d.parentId === parentDept.id && d.name.toLowerCase() === subDeptName.toLowerCase());
-            if (!sub) {
-              rowErrors.push(`Sub-Department "${subDeptName}" does not exist under "${deptName}"`);
-            } else {
-              departmentId = sub.id;
-              deptDisplay = `${deptName} / ${subDeptName}`;
-            }
-          }
-        }
-      }
-
-      const normalizeStatus = (v: string) => v.toLowerCase().replace(/\s+/g, "_");
-      const prevStatusRaw = normalizeStatus(col(cells, "previous status"));
-      const currStatusRaw = normalizeStatus(col(cells, "current status"));
-      if (prevStatusRaw && !VALID_STATUSES.includes(prevStatusRaw)) {
-        rowErrors.push(`Invalid Previous Status "${col(cells, "previous status")}" — valid: yet_to_start, completed, in_progress, pending, delayed`);
-      }
-      if (currStatusRaw && !VALID_STATUSES.includes(currStatusRaw)) {
-        rowErrors.push(`Invalid Current Status "${col(cells, "current status")}" — valid: yet_to_start, completed, in_progress, pending, delayed`);
-      }
-
-      if (rowErrors.length > 0) {
-        rowResults.push({ rowNum, description: descVal || "—", department: deptDisplay, status: "failed", error: rowErrors.join("; ") });
-      } else {
-        const dueDateRaw = col(cells, "due date (dd/mm/yyyy)");
-        let dueDate: string | undefined;
-        if (dueDateRaw) {
-          const parts = dueDateRaw.split("/");
-          if (parts.length === 3) {
-            const [dd, mm, yyyy] = parts;
-            dueDate = new Date(`${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`).toISOString();
-          } else {
-            dueDate = new Date(dueDateRaw).toISOString();
-          }
-        }
-        validRows.push({ rowNum, title: descVal.slice(0, 100) || "Task", description: descVal, priority: (prioRaw || "medium") as "low" | "medium" | "high", departmentId, dueDate, previousStatus: prevStatusRaw || undefined, currentStatus: currStatusRaw || undefined, department: deptDisplay });
-        rowResults.push({ rowNum, description: descVal, department: deptDisplay, status: "complete" });
-      }
-
-      setBulkProgress(Math.round(((i + 1) / total) * 100));
-      await new Promise((res) => setTimeout(res, 20));
-    }
-
-    setBulkPendingRows(validRows);
-    setBulkResult({
-      rows: rowResults,
-      totalSuccess: validRows.length,
-      totalFailed: rowResults.filter((r) => r.status === "failed").length,
-    });
-    setBulkUploading(false);
+    setBulkUploading(true); setBulkProgress(0); setBulkResult(null); setBulkPendingRows([]);
+    try {
+      const { readTaskFile } = await import("@workspace/task-bulk/workbook");
+      if (bulkFile.size > 10 * 1024 * 1024) throw new Error("File exceeds 10 MB. Split it into smaller files.");
+      const rows = await readTaskFile(await bulkFile.arrayBuffer(), bulkFile.name);
+      const response = await fetch("/api/departments", { credentials: "include" });
+      if (!response.ok) throw new Error("Could not load departments. Please try again.");
+      const { departments } = await response.json();
+      const { tasks, results } = validateTaskRows(rows, departments);
+      const failed = results.filter((r) => r.status === "failed").length;
+      setBulkPendingRows(failed ? [] : tasks);
+      setBulkResult({ rows: results, totalSuccess: tasks.length, totalFailed: failed });
+      setBulkProgress(100);
+    } catch (error) {
+      setBulkResult({ rows: [{ rowNum: 1, description: "File validation", department: "", status: "failed", error: (error as Error).message }], totalSuccess: 0, totalFailed: 1 });
+    } finally { setBulkUploading(false); }
   }
 
   async function confirmBulkImport() {
-    if (bulkPendingRows.length === 0) return;
-    setBulkUploading(true);
-    setBulkProgress(0);
-
-    const importResults: BulkTaskRowResult[] = [];
-    let successCount = 0;
-
-    for (let i = 0; i < bulkPendingRows.length; i++) {
-      const { rowNum, title, description, priority, departmentId, dueDate, previousStatus, currentStatus, department } = bulkPendingRows[i];
-      try {
-        await fetch("/api/tasks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ title, description, priority, departmentId, dueDate, previousStatus, currentStatus, status: "todo" }),
-        }).then((r) => { if (!r.ok) throw new Error("API error"); });
-        importResults.push({ rowNum, description, department, status: "complete" });
-        successCount++;
-      } catch {
-        importResults.push({ rowNum, description, department, status: "failed", error: `Failed to create task` });
+    if (!bulkPendingRows.length || bulkUploading) return;
+    setBulkUploading(true); setBulkProgress(0);
+    try {
+      const response = await fetch("/api/tasks/bulk", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ rows: bulkPendingRows.map((r) => r.source) }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setBulkPendingRows([]);
+        setBulkResult({ rows: result.rows ?? [{ rowNum: 1, description: "Import", department: "", status: "failed", error: result.error || "Import rejected. Validate again." }], totalSuccess: 0, totalFailed: result.rows?.filter((r: BulkTaskRowResult) => r.status === "failed").length || 1 });
+        return;
       }
-      setBulkProgress(Math.round(((i + 1) / bulkPendingRows.length) * 100));
-    }
-
-    queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
-    queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
-    queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
-    setBulkResult({
-      rows: importResults,
-      totalSuccess: successCount,
-      totalFailed: importResults.filter((r) => r.status === "failed").length,
-    });
-    setBulkConfirmed(true);
-    setBulkUploading(false);
+      setBulkResult(result); setBulkConfirmed(true); setBulkPendingRows([]); setBulkProgress(100);
+      queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+      queryClient.invalidateQueries({ queryKey: WORKLOAD_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: getGetTaskStatsQueryKey() });
+    } catch {
+      // A lost response can follow a committed request. Require refresh to avoid automatic duplicate imports.
+      setBulkPendingRows([]);
+      setBulkResult({ rows: [{ rowNum: 1, description: "Import", department: "", status: "failed", error: "The server response could not be read. Refresh the task list to check whether tasks were created before uploading again." }], totalSuccess: 0, totalFailed: 1 });
+    } finally { setBulkUploading(false); }
   }
 
   const deleteTask = useDeleteTask({
@@ -1051,6 +939,7 @@ export default function TaskList() {
           <Dialog
             open={bulkUploadOpen}
             onOpenChange={(o) => {
+              if (bulkUploading) return;
               setBulkUploadOpen(o);
               if (!o) {
                 setBulkFile(null);
@@ -1078,7 +967,7 @@ export default function TaskList() {
               </DialogHeader>
               <div className="space-y-5 py-2">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Upload a CSV file to create multiple tasks at once. Download the template to see the required format.
+                  Upload an Excel or CSV file, validate every row, then confirm the import. Any invalid row blocks task creation.
                 </p>
 
                 {/* ── Action buttons row ── */}
@@ -1088,6 +977,7 @@ export default function TaskList() {
                     size="sm"
                     className="gap-2 text-brand-600 border-brand-200 hover:bg-brand-50"
                     onClick={downloadTemplate}
+                    disabled={bulkUploading || !deptData}
                   >
                     <Download size={14} />
                     Download Template
@@ -1154,10 +1044,11 @@ export default function TaskList() {
                 {/* ── Drop zone ── */}
                 <div
                   className="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-8 flex flex-col items-center gap-3 cursor-pointer hover:border-brand-300 hover:bg-brand-50/40 transition-colors"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => { if (!bulkUploading) fileInputRef.current?.click(); }}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
+                    if (bulkUploading) return;
                     const f = e.dataTransfer.files[0];
                     if (f) { setBulkFile(f); setBulkResult(null); setBulkPendingRows([]); setBulkConfirmed(false); }
                   }}
@@ -1165,12 +1056,13 @@ export default function TaskList() {
                   <FileUp size={32} className="text-slate-400" />
                   {bulkFile
                     ? <p className="text-sm font-medium text-brand-700">{bulkFile.name}</p>
-                    : <><p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Click or drag &amp; drop your CSV file here</p>
-                        <p className="text-xs text-slate-400">Accepts .csv files only</p></>}
+                    : <><p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Click or drag &amp; drop your Excel or CSV file here</p>
+                        <p className="text-xs text-slate-400">Accepts .xlsx and .csv files • up to 1,000 tasks</p></>}
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".csv"
+                    accept=".xlsx,.csv"
+                    disabled={bulkUploading}
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -1231,7 +1123,8 @@ export default function TaskList() {
                               <td className="px-3 py-2 text-slate-400 font-mono">{r.rowNum}</td>
                               <td className="px-3 py-2 text-slate-600 dark:text-slate-400 max-w-[220px]">
                                 <span className="line-clamp-1 font-medium">{r.description || <span className="italic text-slate-300">—</span>}</span>
-                                {r.error && <span className="block text-red-500 mt-0.5 line-clamp-2">{r.error}</span>}
+                                {r.preview && <span className="block text-slate-500 mt-1 whitespace-normal">{r.preview}</span>}
+                                {r.error && <span className="block text-red-500 mt-0.5 whitespace-pre-wrap break-words">{r.error}</span>}
                               </td>
                               <td className="px-3 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">{r.department || <span className="italic text-slate-300">—</span>}</td>
                               <td className="px-3 py-2 text-center">
