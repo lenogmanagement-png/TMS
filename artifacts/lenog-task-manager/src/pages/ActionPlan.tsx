@@ -228,6 +228,73 @@ function apInitials(name: string | null | undefined): string {
   return name.split(" ").map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
 }
 
+type FilterOption = { value: string; label: string; dotClass?: string };
+
+function ActionPlanFilter({ label, allLabel, options, selected, onChange, width }: {
+  label: string;
+  allLabel: string;
+  options: FilterOption[];
+  selected: string[];
+  onChange: (values: string[]) => void;
+  width: string;
+}) {
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLowerCase();
+  const visibleOptions = options.filter((option) => option.label.toLowerCase().includes(search));
+  const filterLabel = `Filter by ${label}`;
+  const summary = selected.length > 1
+    ? `${selected.length} selected`
+    : options.find((option) => option.value === selected[0])?.label ?? selected[0] ?? allLabel;
+
+  return (
+    <Popover onOpenChange={(open) => { if (!open) setQuery(""); }}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={filterLabel}
+          aria-description={summary}
+          className={`flex h-7 ${width} items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-400 dark:border-slate-700 dark:bg-slate-800`}
+        >
+          <span className="truncate">{summary}</span>
+          <ChevronDown size={14} className="shrink-0 opacity-50" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={filterLabel} className="w-64 max-w-[calc(100vw-2rem)] p-2">
+        <Input
+          type="search"
+          aria-label={`Search ${label}`}
+          placeholder="Search options…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-8 text-xs"
+        />
+        <div className="mt-1 max-h-52 overflow-y-auto">
+          {visibleOptions.map((option) => (
+            <label key={option.value} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent focus-within:bg-accent">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-brand-600"
+                checked={selected.includes(option.value)}
+                onChange={(event) => onChange(event.target.checked
+                  ? [...selected, option.value]
+                  : selected.filter((value) => value !== option.value))}
+              />
+              {option.dotClass && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${option.dotClass}`} />}
+              <span className="min-w-0 break-words">{option.label}</span>
+            </label>
+          ))}
+          {visibleOptions.length === 0 && <p role="status" className="px-2 py-2 text-xs text-muted-foreground">No matching options.</p>}
+        </div>
+        {selected.length > 0 && (
+          <Button type="button" variant="ghost" size="sm" className="mt-1 h-7 text-xs" onClick={() => onChange([])}>
+            Clear selection
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function ApAssigneeCombobox({ value, users, deptLabel, onChange, compact }: {
   value: string;
   users: ApiUser[];
@@ -380,11 +447,11 @@ export default function ActionPlan() {
   const [sortField, setSortField]       = useState<SortField | null>(null);
   const [sortDir, setSortDir]           = useState<SortDir>("asc");
   const [searchQuery, setSearchQuery]   = useState("");
-  const [filterOkrId, setFilterOkrId]   = useState("__all__");
-  const [filterAssignee, setFilterAssignee] = useState("__all__");
-  const [filterStatus, setFilterStatus] = useState("__all__");
-  const [filterPriority, setFilterPriority] = useState("__all__");
-  const [filterDept, setFilterDept]     = useState("__all__");
+  const [filterOkrId, setFilterOkrId]   = useState<string[]>([]);
+  const [filterAssignee, setFilterAssignee] = useState<string[]>([]);
+  const [filterStatus, setFilterStatus] = useState<string[]>([]);
+  const [filterPriority, setFilterPriority] = useState<string[]>([]);
+  const [filterDept, setFilterDept]     = useState<string[]>([]);
   const [pageSize, setPageSize]         = useState(25);
   const [currentPage, setCurrentPage]   = useState(1);
 
@@ -553,14 +620,14 @@ export default function ActionPlan() {
 
   const q = searchQuery.toLowerCase();
   const filtered = sorted.filter((r) => {
-    if (filterOkrId !== "__all__" && r.okrId !== filterOkrId) return false;
-    if (filterAssignee !== "__all__" && r.assignee !== filterAssignee) return false;
-    if (filterStatus !== "__all__" && r.status !== filterStatus) return false;
-    if (filterPriority !== "__all__" && normalizePriority(r.priority) !== filterPriority) return false;
-    if (filterDept !== "__all__") {
+    if (filterOkrId.length > 0 && !filterOkrId.includes(r.okrId)) return false;
+    if (filterAssignee.length > 0 && !filterAssignee.includes(r.assignee)) return false;
+    if (filterStatus.length > 0 && !filterStatus.includes(r.status)) return false;
+    if (filterPriority.length > 0 && !filterPriority.includes(normalizePriority(r.priority))) return false;
+    if (filterDept.length > 0) {
       const abbr = getApAbbr(r.okrId);
       const dept = departments.find((d) => d.dctAbbreviation?.toUpperCase() === abbr.toUpperCase() && !d.parentId);
-      if (!dept || dept.name !== filterDept) return false;
+      if (!dept || !filterDept.includes(dept.name)) return false;
     }
     if (q) {
       const u = users.find((u) => u.id === r.assignee);
@@ -584,9 +651,16 @@ export default function ActionPlan() {
       .filter((n): n is string => n !== null)
   )].sort();
 
-  const hasActiveFilter = filterOkrId !== "__all__" || filterAssignee !== "__all__" || filterStatus !== "__all__" || filterPriority !== "__all__" || filterDept !== "__all__";
+  const hasActiveFilter = filterOkrId.length > 0 || filterAssignee.length > 0 || filterStatus.length > 0 || filterPriority.length > 0 || filterDept.length > 0;
 
-  function clearFilters() { setFilterOkrId("__all__"); setFilterAssignee("__all__"); setFilterStatus("__all__"); setFilterPriority("__all__"); setFilterDept("__all__"); setCurrentPage(1); }
+  function clearFilters() {
+    setFilterOkrId([]);
+    setFilterAssignee([]);
+    setFilterStatus([]);
+    setFilterPriority([]);
+    setFilterDept([]);
+    setCurrentPage(1);
+  }
 
   // Reset to page 1 whenever filters / search / sort change
   useEffect(() => { setCurrentPage(1); }, [searchQuery, filterOkrId, filterAssignee, filterStatus, filterPriority, filterDept, sortField, sortDir]);
@@ -1783,64 +1857,50 @@ export default function ActionPlan() {
           Filter
         </span>
 
-        <Select value={filterOkrId} onValueChange={setFilterOkrId}>
-          <SelectTrigger className="h-7 text-xs w-36 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
-            <SelectValue placeholder="OKR ID" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">All OKR IDs</SelectItem>
-            {uniqueOkrIds.map((id) => <SelectItem key={id} value={id}>{id}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <ActionPlanFilter
+          label="OKR ID"
+          allLabel="All OKR IDs"
+          width="w-36"
+          options={uniqueOkrIds.map((id) => ({ value: id, label: id }))}
+          selected={filterOkrId}
+          onChange={setFilterOkrId}
+        />
 
-        <Select value={filterAssignee} onValueChange={setFilterAssignee}>
-          <SelectTrigger className="h-7 text-xs w-40 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
-            <SelectValue placeholder="Assignee" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">All Assignees</SelectItem>
-            {uniqueAssignees.map((id) => <SelectItem key={id} value={id}>{userName(id)}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <ActionPlanFilter
+          label="assignee"
+          allLabel="All Assignees"
+          width="w-40"
+          options={uniqueAssignees.map((id) => ({ value: id, label: userName(id) }))}
+          selected={filterAssignee}
+          onChange={setFilterAssignee}
+        />
 
-        <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger aria-label="Filter by status" className="h-7 text-xs w-36 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">All Statuses</SelectItem>
-            {STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <ActionPlanFilter
+          label="status"
+          allLabel="All Statuses"
+          width="w-36"
+          options={STATUSES.map((status) => ({ value: status, label: status }))}
+          selected={filterStatus}
+          onChange={setFilterStatus}
+        />
 
-        <Select value={filterPriority} onValueChange={setFilterPriority}>
-          <SelectTrigger className="h-7 text-xs w-32 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
-            <SelectValue placeholder="Priority" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">All Priorities</SelectItem>
-            {PRIORITIES.map((p) => (
-              <SelectItem key={p} value={p}>
-                <span className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${PRIORITY_DOT[p]}`} />
-                  {p}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ActionPlanFilter
+          label="priority"
+          allLabel="All Priorities"
+          width="w-32"
+          options={PRIORITIES.map((priority) => ({ value: priority, label: priority, dotClass: PRIORITY_DOT[priority] }))}
+          selected={filterPriority}
+          onChange={setFilterPriority}
+        />
 
-        <Select value={filterDept} onValueChange={setFilterDept}>
-          <SelectTrigger className="h-7 text-xs w-44 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-brand-400">
-            <SelectValue placeholder="Department" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">All Departments</SelectItem>
-            {uniqueDeptNames.map((name) => (
-              <SelectItem key={name} value={name}>{name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ActionPlanFilter
+          label="department"
+          allLabel="All Departments"
+          width="w-44"
+          options={uniqueDeptNames.map((name) => ({ value: name, label: name }))}
+          selected={filterDept}
+          onChange={setFilterDept}
+        />
 
         {hasActiveFilter && (
           <button type="button" onClick={clearFilters} className="flex items-center gap-1 text-xs text-brand-600 hover:text-brand-800 font-medium transition-colors ml-1">

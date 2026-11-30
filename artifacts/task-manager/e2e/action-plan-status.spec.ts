@@ -11,7 +11,7 @@ const plan = (id: string, progress: number, status?: string) => ({
 
 async function mockPlans(page: Page) {
   const data: Record<string, unknown> = {
-    ap_rows: [plan("001", 40), plan("002", 100), plan("003", 75, "On Hold")],
+    ap_rows: [plan("001", 40), { ...plan("002", 100), priority: "High" }, plan("003", 75, "On Hold")],
     okr_rows: [{ id: "okr-1", okrId: "OPS-OKR-001", objective: "Operations", linkedDso: "", weightage: 100, progress: 0, remarks: "" }],
     dso_rows: [], sg_rows: [],
   };
@@ -76,8 +76,10 @@ test("status precedes progress; On Hold blanks cells, persists, and restores val
 
 test("status filtering and Excel export leave held due date and progress blank", async ({ page }) => {
   await mockPlans(page);
-  await page.getByRole("combobox", { name: "Filter by status" }).click();
-  await page.getByRole("option", { name: "On Hold", exact: true }).click();
+  const statusFilter = page.getByRole("button", { name: "Filter by status" });
+  await statusFilter.click();
+  await page.getByRole("checkbox", { name: "On Hold", exact: true }).check();
+  await statusFilter.click();
   await expect(page.getByTestId("action-plan-row")).toHaveCount(1);
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export", exact: true }).click();
@@ -86,6 +88,36 @@ test("status filtering and Excel export leave held due date and progress blank",
   const exported = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets["Action Plan"], { defval: "" });
   expect(exported).toHaveLength(1);
   expect(exported[0]).toMatchObject({ "AP ID": "OPS-AP-003", Status: "On Hold", "Due Date": "", "Progress (%)": "" });
+});
+
+test("searchable filters retain selections and combine across categories", async ({ page }) => {
+  const { writes } = await mockPlans(page);
+  const statusFilter = page.getByRole("button", { name: "Filter by status" });
+  await statusFilter.click();
+  const search = page.getByRole("searchbox", { name: "Search status" });
+  await search.fill(" HOLD ");
+  await expect(page.getByRole("checkbox", { name: "Completed", exact: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "On Hold", exact: true }).check();
+  await search.fill("comp");
+  await page.getByRole("checkbox", { name: "Completed", exact: true }).check();
+  await expect(statusFilter).toHaveText("2 selected");
+  await expect(page.getByTestId("action-plan-row")).toHaveCount(2);
+  await expect(row(page, "001")).toHaveCount(0);
+  await search.clear();
+  await expect(page.getByRole("checkbox", { name: "On Hold", exact: true })).toBeChecked();
+  await statusFilter.click();
+
+  const priorityFilter = page.getByRole("button", { name: "Filter by priority" });
+  await priorityFilter.click();
+  await page.getByRole("checkbox", { name: "Medium", exact: true }).check();
+  await expect(page.getByTestId("action-plan-row")).toHaveCount(1);
+  await expect(row(page, "003")).toBeVisible();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  await expect(page.getByTestId("action-plan-row")).toHaveCount(2);
+  await priorityFilter.click();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByTestId("action-plan-row")).toHaveCount(3);
+  expect(writes).toHaveLength(0);
 });
 
 test("edit dialog blanks held fields and saves without requiring a due date", async ({ page }) => {
