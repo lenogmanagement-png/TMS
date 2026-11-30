@@ -107,14 +107,26 @@ test("searchable filters retain selections and combine across categories", async
   await expect(page.getByRole("checkbox", { name: "On Hold", exact: true })).toBeChecked();
   await statusFilter.click();
 
-  const priorityFilter = page.getByRole("button", { name: "Filter by priority" });
-  await priorityFilter.click();
-  await page.getByRole("checkbox", { name: "Medium", exact: true }).check();
+  const apIdFilter = page.getByRole("button", { name: "Filter by AP ID" });
+  await apIdFilter.click();
+  const apIdSearch = page.getByRole("searchbox", { name: "Search AP ID" });
+  await apIdSearch.fill("001");
+  await page.getByRole("checkbox", { name: "OPS-AP-001", exact: true }).check();
+  await expect(page.getByTestId("action-plan-row")).toHaveCount(0);
+  await apIdSearch.fill("003");
+  await page.getByRole("checkbox", { name: "OPS-AP-003", exact: true }).check();
+  await expect(apIdFilter).toHaveText("2 selected");
   await expect(page.getByTestId("action-plan-row")).toHaveCount(1);
   await expect(row(page, "003")).toBeVisible();
-  await page.getByRole("button", { name: "Clear selection" }).click();
+  await apIdFilter.click();
+  await expect(page.getByRole("dialog", { name: "Filter by AP ID" })).toBeHidden();
+  await statusFilter.click();
+  await page.getByRole("dialog", { name: "Filter by status" })
+    .getByRole("button", { name: "Clear selection" }).click();
   await expect(page.getByTestId("action-plan-row")).toHaveCount(2);
-  await priorityFilter.click();
+  await expect(row(page, "001")).toBeVisible();
+  await expect(row(page, "003")).toBeVisible();
+  await statusFilter.click();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByTestId("action-plan-row")).toHaveCount(3);
   expect(writes).toHaveLength(0);

@@ -447,6 +447,7 @@ export default function ActionPlan() {
   const [sortField, setSortField]       = useState<SortField | null>(null);
   const [sortDir, setSortDir]           = useState<SortDir>("asc");
   const [searchQuery, setSearchQuery]   = useState("");
+  const [filterApId, setFilterApId]     = useState<string[]>([]);
   const [filterOkrId, setFilterOkrId]   = useState<string[]>([]);
   const [filterAssignee, setFilterAssignee] = useState<string[]>([]);
   const [filterStatus, setFilterStatus] = useState<string[]>([]);
@@ -620,6 +621,7 @@ export default function ActionPlan() {
 
   const q = searchQuery.toLowerCase();
   const filtered = sorted.filter((r) => {
+    if (filterApId.length > 0 && !filterApId.includes(r.apId)) return false;
     if (filterOkrId.length > 0 && !filterOkrId.includes(r.okrId)) return false;
     if (filterAssignee.length > 0 && !filterAssignee.includes(r.assignee)) return false;
     if (filterStatus.length > 0 && !filterStatus.includes(r.status)) return false;
@@ -637,6 +639,7 @@ export default function ActionPlan() {
     return true;
   });
 
+  const uniqueApIds     = [...new Set(rows.map((r) => r.apId).filter(Boolean))].sort();
   const uniqueOkrIds    = [...new Set(rows.map((r) => r.okrId).filter(Boolean))].sort();
   const uniqueAssignees = [...new Set(rows.map((r) => r.assignee).filter(Boolean))];
 
@@ -651,9 +654,10 @@ export default function ActionPlan() {
       .filter((n): n is string => n !== null)
   )].sort();
 
-  const hasActiveFilter = filterOkrId.length > 0 || filterAssignee.length > 0 || filterStatus.length > 0 || filterPriority.length > 0 || filterDept.length > 0;
+  const hasActiveFilter = filterApId.length > 0 || filterOkrId.length > 0 || filterAssignee.length > 0 || filterStatus.length > 0 || filterPriority.length > 0 || filterDept.length > 0;
 
   function clearFilters() {
+    setFilterApId([]);
     setFilterOkrId([]);
     setFilterAssignee([]);
     setFilterStatus([]);
@@ -663,7 +667,7 @@ export default function ActionPlan() {
   }
 
   // Reset to page 1 whenever filters / search / sort change
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, filterOkrId, filterAssignee, filterStatus, filterPriority, filterDept, sortField, sortDir]);
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, filterApId, filterOkrId, filterAssignee, filterStatus, filterPriority, filterDept, sortField, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage   = Math.min(currentPage, totalPages);
@@ -1856,6 +1860,15 @@ export default function ActionPlan() {
           <Filter size={12} />
           Filter
         </span>
+
+        <ActionPlanFilter
+          label="AP ID"
+          allLabel="All AP IDs"
+          width="w-36"
+          options={uniqueApIds.map((id) => ({ value: id, label: id }))}
+          selected={filterApId}
+          onChange={setFilterApId}
+        />
 
         <ActionPlanFilter
           label="OKR ID"
