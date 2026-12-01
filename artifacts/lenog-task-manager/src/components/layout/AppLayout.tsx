@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { LenogBrand } from "@/components/lenog/LenogUI";
 import { AccessRequestPopup } from "@/components/AccessRequestPopup";
+import { DueTaskPopup } from "@/components/DueTaskPopup";
 
 // Lenog Operating System home (staff SSO portal). Override with VITE_SSO_PORTAL_URL.
 const LENOG_PORTAL_URL =
@@ -865,6 +866,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
         {/* ── Access Request Popup ── */}
         <AccessRequestPopup />
+
+        {/* ── Overdue / near due task reminder (ticket #73) ── */}
+        <DueTaskPopup />
 
         {/* ── New version banner ── */}
         {updateAvailable && !updateDismissed && (
