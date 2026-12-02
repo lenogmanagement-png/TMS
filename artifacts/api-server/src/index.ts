@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startOdosSyncTimer } from "./lib/odos-sync";
+import { startSessionPurgeTimer } from "./lib/auth";
 
 const rawPort = process.env["PORT"];
 
@@ -24,4 +25,8 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
   startOdosSyncTimer();
+  startSessionPurgeTimer(
+    (count) => logger.info({ count }, "Purged expired sessions"),
+    (err) => logger.warn({ err }, "Session purge failed"),
+  );
 });

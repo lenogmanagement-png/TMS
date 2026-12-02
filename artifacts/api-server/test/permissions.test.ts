@@ -195,3 +195,14 @@ test("Master Closure: a failure in the last step rolls back the earlier steps", 
   assert.equal(res.status, 500);
   assert.deepEqual(await taskState(), before);
 });
+
+test("expired sessions and abandoned sign in attempts are purged", async () => {
+  const { purgeExpiredSessions } = await import("../src/lib/auth");
+  await pool.query(`INSERT INTO sessions(sid, sess, expire) VALUES
+    ('live', '{"user":{"id":"user"}}', now() + interval '1 day'),
+    ('old', '{"user":{"id":"user"}}', now() - interval '1 day'),
+    ('oidc:abandoned', '{}', now() - interval '1 hour')`);
+  assert.equal(await purgeExpiredSessions(), 2);
+  const { rows } = await pool.query("SELECT sid FROM sessions");
+  assert.deepEqual(rows.map((r) => r.sid), ["live"]);
+});
