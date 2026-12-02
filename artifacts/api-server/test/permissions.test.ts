@@ -5,11 +5,12 @@ import express from "express";
 import { pool } from "@workspace/db";
 import usersRouter from "../src/routes/users";
 import roleAccessRouter from "../src/routes/roleAccess";
+import tasksRouter from "../src/routes/tasks";
 
 // Accounts: two Super Admins, an Admin, a second Admin, a User, an account
 // with a row but no role, and a brand new account with no row at all.
 beforeEach(async () => {
-  await pool.query("DELETE FROM sessions; DELETE FROM user_permissions; DELETE FROM role_access_config; DELETE FROM users");
+  await pool.query("DROP TRIGGER IF EXISTS fail_closure ON tasks; DELETE FROM tasks; DELETE FROM sessions; DELETE FROM user_permissions; DELETE FROM role_access_config; DELETE FROM users");
   await pool.query(`INSERT INTO users(id, first_name) VALUES
     ('super', 'Super'), ('super2', 'Super Two'), ('admin', 'Admin'), ('admin2', 'Admin Two'),
     ('user', 'User'), ('norole', 'No Role'), ('newcomer', 'New')`);
@@ -29,6 +30,7 @@ async function as(t: TestContext, userId: string) {
   });
   app.use(usersRouter);
   app.use(roleAccessRouter);
+  app.use(tasksRouter);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }));
@@ -142,4 +144,54 @@ test("a disabled Super Admin has no admin powers", async (t) => {
   await pool.query("UPDATE user_permissions SET is_disabled = true WHERE user_id = 'super2'");
   const call = await as(t, "super2");
   assert.equal((await call("/users/user/permissions", "PUT", perm("admin"))).status, 403);
+});
+
+async function seedClosureTasks() {
+  await pool.query(`INSERT INTO tasks(id, user_id, title, status, current_status, due_date) VALUES
+    ('finished', 'admin', 'Finished', 'in_progress', 'completed', '2026-12-01'),
+    ('ongoing', 'admin', 'Ongoing', 'in_progress', 'in_progress', '2026-12-05')`);
+}
+
+async function taskState() {
+  const { rows } = await pool.query(
+    "SELECT id, status, previous_status, current_status, closure_due_date IS NOT NULL AS has_baseline FROM tasks ORDER BY id",
+  );
+  return rows;
+}
+
+test("Master Closure: Users get 403 and nothing changes", async (t) => {
+  await seedClosureTasks();
+  const before = await taskState();
+  const call = await as(t, "user");
+  assert.equal((await call("/tasks/master-closure", "POST", {})).status, 403);
+  assert.deepEqual(await taskState(), before);
+});
+
+test("Master Closure: an Admin archives completed tasks and rolls the rest", async (t) => {
+  await seedClosureTasks();
+  const call = await as(t, "admin");
+  const res = await call("/tasks/master-closure", "POST", {});
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { archived: 1 });
+  assert.deepEqual(await taskState(), [
+    { id: "finished", status: "done", previous_status: null, current_status: "completed", has_baseline: false },
+    { id: "ongoing", status: "in_progress", previous_status: "in_progress", current_status: null, has_baseline: true },
+  ]);
+});
+
+test("Master Closure: a failure in the last step rolls back the earlier steps", async (t) => {
+  await seedClosureTasks();
+  const before = await taskState();
+  await pool.query(`CREATE OR REPLACE FUNCTION fail_closure_fn() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.closure_due_date IS DISTINCT FROM OLD.closure_due_date THEN
+        RAISE EXCEPTION 'simulated failure';
+      END IF;
+      RETURN NEW;
+    END $$ LANGUAGE plpgsql`);
+  await pool.query("CREATE TRIGGER fail_closure BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTION fail_closure_fn()");
+  const call = await as(t, "admin");
+  const res = await call("/tasks/master-closure", "POST", {});
+  assert.equal(res.status, 500);
+  assert.deepEqual(await taskState(), before);
 });

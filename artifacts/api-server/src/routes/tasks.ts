@@ -10,6 +10,7 @@ import {
   DeleteTaskResponse,
   GetTaskStatsResponse,
 } from "@workspace/api-zod";
+import { getEffectiveRole } from "../lib/roles";
 
 const router: IRouter = Router();
 router.use(taskBulkRouter);
@@ -105,47 +106,60 @@ router.post("/tasks/master-closure", async (req: Request, res: Response) => {
     return;
   }
 
-  // 1. Archive completed tasks → status = "done", stamp completedAt
-  const closureTime = new Date();
-  const updated = await db
-    .update(tasksTable)
-    .set({ status: "done", completedAt: closureTime, updatedAt: closureTime })
-    .where(
-      and(
-        eq(tasksTable.currentStatus, "completed"),
-        ne(tasksTable.status, "done"),
-        ne(tasksTable.status, "parking_lot")
-      )
-    )
-    .returning({ id: tasksTable.id });
+  // Same rule as the Master Closure button, which only Admins see.
+  const role = await getEffectiveRole(req.user.id);
+  if (role !== "admin" && role !== "super_admin") {
+    res.status(403).json({ error: "Only Admins and Super Admins can run Master Closure." });
+    return;
+  }
 
-  // 2. Roll non-completed tasks: currentStatus → previousStatus, currentStatus = null
-  await db
-    .update(tasksTable)
-    .set({
-      previousStatus: sql`${tasksTable.currentStatus}`,
-      currentStatus: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        ne(tasksTable.status, "done"),
-        ne(tasksTable.status, "parking_lot"),
-        isNotNull(tasksTable.currentStatus),
-        ne(tasksTable.currentStatus, "completed"),
+  // All three steps commit together or not at all, so a failure part way
+  // never leaves tasks half rolled over.
+  const updated = await db.transaction(async (tx) => {
+    // 1. Archive completed tasks → status = "done", stamp completedAt
+    const closureTime = new Date();
+    const archived = await tx
+      .update(tasksTable)
+      .set({ status: "done", completedAt: closureTime, updatedAt: closureTime })
+      .where(
+        and(
+          eq(tasksTable.currentStatus, "completed"),
+          ne(tasksTable.status, "done"),
+          ne(tasksTable.status, "parking_lot")
+        )
       )
-    );
+      .returning({ id: tasksTable.id });
 
-  // 3. Snapshot closureDueDate = dueDate for all remaining active tasks (reset baseline)
-  await db
-    .update(tasksTable)
-    .set({ closureDueDate: sql`${tasksTable.dueDate}` })
-    .where(
-      and(
-        ne(tasksTable.status, "done"),
-        ne(tasksTable.status, "parking_lot"),
-      )
-    );
+    // 2. Roll non-completed tasks: currentStatus → previousStatus, currentStatus = null
+    await tx
+      .update(tasksTable)
+      .set({
+        previousStatus: sql`${tasksTable.currentStatus}`,
+        currentStatus: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          ne(tasksTable.status, "done"),
+          ne(tasksTable.status, "parking_lot"),
+          isNotNull(tasksTable.currentStatus),
+          ne(tasksTable.currentStatus, "completed"),
+        )
+      );
+
+    // 3. Snapshot closureDueDate = dueDate for all remaining active tasks (reset baseline)
+    await tx
+      .update(tasksTable)
+      .set({ closureDueDate: sql`${tasksTable.dueDate}` })
+      .where(
+        and(
+          ne(tasksTable.status, "done"),
+          ne(tasksTable.status, "parking_lot"),
+        )
+      );
+
+    return archived;
+  });
 
   res.json({ archived: updated.length });
 });
