@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { accessRequestsTable, userPermissionsTable, usersTable, departmentsTable } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
+import { getEffectiveRole } from "../lib/roles";
 
 const router = Router();
 
@@ -12,11 +13,7 @@ function requireAuth(req: any, res: any, next: any) {
 
 async function requireAdmin(req: any, res: any, next: any) {
   try {
-    const [perm] = await db
-      .select({ role: userPermissionsTable.role })
-      .from(userPermissionsTable)
-      .where(eq(userPermissionsTable.userId, req.user.id));
-    const role = perm?.role ?? req.user?.role ?? null;
+    const role = await getEffectiveRole(req.user.id);
     if (role !== "super_admin" && role !== "admin") {
       return res.status(403).json({ error: "Forbidden" });
     }

@@ -225,7 +225,7 @@ router.get("/callback", async (req: Request, res: Response) => {
       firstName: dbUser.firstName,
       lastName: dbUser.lastName,
       profileImageUrl: dbUser.profileImageUrl,
-      role: dbUser.role ?? null,
+      role: null, // roles live in user_permissions
     },
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
@@ -296,7 +296,7 @@ router.post(
           firstName: dbUser.firstName,
           lastName: dbUser.lastName,
           profileImageUrl: dbUser.profileImageUrl,
-          role: dbUser.role ?? null,
+          role: null, // roles live in user_permissions
         },
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,

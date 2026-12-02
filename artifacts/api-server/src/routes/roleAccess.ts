@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, roleAccessConfigTable, DEFAULT_ACCESS, ROLE_KEYS, ROLE_SECTIONS } from "@workspace/db";
-import { and, eq } from "drizzle-orm";
+import { getEffectiveRole } from "../lib/roles";
 
 const router: IRouter = Router();
 
@@ -46,6 +46,16 @@ router.patch("/role-access", async (req: Request, res: Response) => {
 
   if (!ROLE_KEYS.includes(role) || !ROLE_SECTIONS.includes(section) || typeof enabled !== "boolean") {
     res.status(400).json({ error: "Invalid role, section, or enabled value" });
+    return;
+  }
+
+  // Admins may adjust what Users can see. Only Super Admins can change the
+  // Admin or Super Admin rows, so nobody can widen their own access.
+  const requesterRole = await getEffectiveRole(req.user.id);
+  const allowed =
+    requesterRole === "super_admin" || (requesterRole === "admin" && role === "user");
+  if (!allowed) {
+    res.status(403).json({ error: "You don't have permission to change access for this role." });
     return;
   }
 

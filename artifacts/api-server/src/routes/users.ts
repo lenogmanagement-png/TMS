@@ -1,8 +1,8 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, usersTable, userPermissionsTable } from "@workspace/db";
 import { asc, eq, notLike } from "drizzle-orm";
-import { sessionsTable } from "@workspace/db";
 import { clearSession, getSessionId, getSession, updateSession } from "../lib/auth";
+import { getEffectiveRole, normalizeRole, revokeUserSessions, roleRank } from "../lib/roles";
 
 const router: IRouter = Router();
 
@@ -77,13 +77,7 @@ router.post("/users/impersonation-start/:id", async (req: Request, res: Response
   const session = await getSession(sid);
   if (!session) { res.status(401).json({ error: "Session not found" }); return; }
 
-  const [callerPerm] = await db
-    .select({ role: userPermissionsTable.role })
-    .from(userPermissionsTable)
-    .where(eq(userPermissionsTable.userId, req.user.id));
-  const callerRole = callerPerm?.role ?? req.user.role ?? null;
-
-  if (callerRole !== "super_admin") {
+  if ((await getEffectiveRole(req.user.id)) !== "super_admin") {
     res.status(403).json({ error: "Only Super Admins can impersonate users" });
     return;
   }
@@ -135,60 +129,66 @@ router.post("/users/impersonation-stop", async (req: Request, res: Response) => 
   res.json({ ok: true });
 });
 
+const ROLE_VALUES = new Set(["super_admin", "admin", "user"]);
+
 router.put("/users/:id/permissions", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
 
-  const userId = req.params.id;
-  const { canCreate, parentDeptId, subDeptId, role, isMasterDepartment, secondaryDeptId } = req.body;
+  const userId = String(req.params.id);
+  const { canCreate, parentDeptId, subDeptId, role, isMasterDepartment, secondaryDeptId } = req.body ?? {};
 
-  // Look up the requesting user's role
-  const [requesterPerm] = await db
-    .select({ role: userPermissionsTable.role })
-    .from(userPermissionsTable)
-    .where(eq(userPermissionsTable.userId, req.user.id));
-  const requesterRole = requesterPerm?.role ?? req.user.role ?? null;
-
-  // Role-based protection: look up target's current role once for both checks
-  if (requesterRole === "user" || requesterRole === "admin") {
-    const [targetPerm] = await db
-      .select({ role: userPermissionsTable.role })
-      .from(userPermissionsTable)
-      .where(eq(userPermissionsTable.userId, userId));
-    const targetRole = targetPerm?.role ?? null;
-
-    // Users cannot modify Super Admin or Admin accounts
-    if (requesterRole === "user" && (targetRole === "super_admin" || targetRole === "admin")) {
-      res.status(403).json({ error: "You don't have permission to modify Super Admin or Admin accounts." });
-      return;
-    }
-    // Admins cannot modify Super Admin accounts
-    if (requesterRole === "admin" && targetRole === "super_admin") {
-      res.status(403).json({ error: "You don't have permission to modify Super Admin accounts." });
-      return;
-    }
+  if (role !== undefined && role !== null && role !== "" && !ROLE_VALUES.has(role)) {
+    res.status(400).json({ error: "Unknown role." });
+    return;
   }
 
+  const requesterRole = await getEffectiveRole(req.user.id);
+  if (roleRank(requesterRole) < roleRank("admin")) {
+    res.status(403).json({ error: "Only Admins and Super Admins can change user permissions." });
+    return;
+  }
+
+  const [current] = await db
+    .select()
+    .from(userPermissionsTable)
+    .where(eq(userPermissionsTable.userId, userId));
+  const targetRole = normalizeRole(current?.role);
+
+  if (roleRank(targetRole) > roleRank(requesterRole)) {
+    res.status(403).json({ error: "You don't have permission to modify Super Admin accounts." });
+    return;
+  }
+
+  // Fields left out of the request keep their current value.
   const permValues = {
-    canCreate: canCreate ?? false,
-    parentDeptId: parentDeptId !== undefined ? (parentDeptId || null) : null,
-    subDeptId: subDeptId !== undefined ? (subDeptId || null) : null,
-    role: role !== undefined ? (role || null) : null,
-    isMasterDepartment: isMasterDepartment === true,
-    secondaryDeptId: secondaryDeptId !== undefined ? (secondaryDeptId || null) : null,
+    canCreate: canCreate !== undefined ? canCreate === true : (current?.canCreate ?? false),
+    parentDeptId: parentDeptId !== undefined ? (parentDeptId || null) : (current?.parentDeptId ?? null),
+    subDeptId: subDeptId !== undefined ? (subDeptId || null) : (current?.subDeptId ?? null),
+    role: role !== undefined ? (role || null) : (current?.role ?? null),
+    isMasterDepartment: isMasterDepartment !== undefined ? isMasterDepartment === true : (current?.isMasterDepartment ?? false),
+    secondaryDeptId: secondaryDeptId !== undefined ? (secondaryDeptId || null) : (current?.secondaryDeptId ?? null),
   };
 
-  const updated = await db
-    .update(userPermissionsTable)
-    .set(permValues)
-    .where(eq(userPermissionsTable.userId, userId))
-    .returning({ userId: userPermissionsTable.userId });
+  const newRole = normalizeRole(permValues.role);
+  const roleChanged = newRole !== targetRole;
+  const masterChanged = permValues.isMasterDepartment !== (current?.isMasterDepartment ?? false);
 
-  if (updated.length === 0) {
-    await db.insert(userPermissionsTable).values({ userId, ...permValues });
+  if (userId === req.user.id && (roleChanged || masterChanged)) {
+    res.status(403).json({ error: "You cannot change your own role or Master Department access." });
+    return;
   }
+  if (roleRank(newRole) > roleRank(requesterRole)) {
+    res.status(403).json({ error: "You cannot grant a role higher than your own." });
+    return;
+  }
+
+  await db
+    .insert(userPermissionsTable)
+    .values({ userId, ...permValues })
+    .onConflictDoUpdate({ target: userPermissionsTable.userId, set: permValues });
 
   res.json({ ok: true });
 });
@@ -199,46 +199,39 @@ router.put("/users/:id/disable", async (req: Request, res: Response) => {
     return;
   }
 
-  const userId = req.params.id;
-  const { isDisabled } = req.body;
+  const userId = String(req.params.id);
+  const isDisabled = req.body?.isDisabled === true;
 
   if (userId === req.user.id) {
     res.status(400).json({ error: "You cannot disable your own account." });
     return;
   }
 
-  // Look up requester's role
-  const [requesterPerm] = await db
+  const requesterRole = await getEffectiveRole(req.user.id);
+  if (roleRank(requesterRole) < roleRank("admin")) {
+    res.status(403).json({ error: "Only Admins and Super Admins can disable accounts." });
+    return;
+  }
+
+  const [targetPerm] = await db
     .select({ role: userPermissionsTable.role })
     .from(userPermissionsTable)
-    .where(eq(userPermissionsTable.userId, req.user.id));
-  const requesterRole = requesterPerm?.role ?? req.user.role ?? null;
-
-  // Role-based protection
-  if (requesterRole === "user" || requesterRole === "admin") {
-    const [targetPerm] = await db
-      .select({ role: userPermissionsTable.role })
-      .from(userPermissionsTable)
-      .where(eq(userPermissionsTable.userId, userId));
-    const targetRole = targetPerm?.role ?? null;
-
-    if (requesterRole === "user" && (targetRole === "super_admin" || targetRole === "admin")) {
-      res.status(403).json({ error: "You don't have permission to disable Super Admin or Admin accounts." });
-      return;
-    }
-    if (requesterRole === "admin" && targetRole === "super_admin") {
-      res.status(403).json({ error: "You don't have permission to disable Super Admin accounts." });
-      return;
-    }
+    .where(eq(userPermissionsTable.userId, userId));
+  if (roleRank(normalizeRole(targetPerm?.role)) > roleRank(requesterRole)) {
+    res.status(403).json({ error: "You don't have permission to disable Super Admin accounts." });
+    return;
   }
 
   await db
     .insert(userPermissionsTable)
-    .values({ userId, canCreate: false, isDisabled: isDisabled ?? false })
+    .values({ userId, canCreate: false, isDisabled })
     .onConflictDoUpdate({
       target: userPermissionsTable.userId,
-      set: { isDisabled: isDisabled ?? false },
+      set: { isDisabled },
     });
+
+  // A disabled account is signed out everywhere straight away.
+  if (isDisabled) await revokeUserSessions(userId);
 
   res.json({ ok: true });
 });
@@ -343,21 +336,7 @@ router.delete("/users/me", async (req: Request, res: Response) => {
   await db.delete(userPermissionsTable).where(eq(userPermissionsTable.userId, userId));
 
   // Invalidate all sessions belonging to this user
-  const allSessions = await db.select().from(sessionsTable);
-  const userSessionIds = allSessions
-    .filter((s) => {
-      try {
-        const sess = typeof s.sess === "string" ? JSON.parse(s.sess) : s.sess;
-        return (sess as { user?: { id?: string } })?.user?.id === userId;
-      } catch {
-        return false;
-      }
-    })
-    .map((s) => s.sid);
-
-  for (const sid of userSessionIds) {
-    await db.delete(sessionsTable).where(eq(sessionsTable.sid, sid));
-  }
+  await revokeUserSessions(userId);
 
   // Clear the current session cookie using the app's own session helpers
   const currentSid = getSessionId(req);
