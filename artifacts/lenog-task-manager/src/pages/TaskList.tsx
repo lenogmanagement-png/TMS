@@ -364,7 +364,7 @@ export default function TaskList() {
   useEffect(() => {
     const params = new URLSearchParams(searchString);
     const status = params.get("status");
-    if (status) setStatusFilter(status);
+    if (status) setCurrStatusFilter(status);
   }, [searchString]);
 
   const { data: userData } = useQuery({ queryKey: ["users"], queryFn: fetchUsers });
@@ -2306,7 +2306,7 @@ export default function TaskList() {
         open={pendingDeleteTaskId !== null}
         onOpenChange={(open) => { if (!open) setPendingDeleteTaskId(null); }}
         title="Delete task?"
-        description="This will permanently remove the task from the system. This action cannot be undone."
+        description="This removes the task and its subtasks. An Admin can restore it from Archive > Recently Deleted for 30 days."
         isLoading={deleteTask.isPending}
         onConfirm={() => {
           if (pendingDeleteTaskId) {

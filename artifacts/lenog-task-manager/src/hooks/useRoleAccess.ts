@@ -10,8 +10,8 @@ async function fetchAccessMatrix(): Promise<AccessMatrix> {
 }
 
 function roleKey(userRole: string | null | undefined): string {
-  if (!userRole || userRole === "super_admin") return "super_admin";
-  if (userRole === "admin") return "admin";
+  // No role means the lowest access, matching the server.
+  if (userRole === "super_admin" || userRole === "admin") return userRole;
   return "user";
 }
 

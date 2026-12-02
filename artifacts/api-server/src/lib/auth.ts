@@ -2,7 +2,7 @@ import * as client from "openid-client";
 import crypto from "crypto";
 import { type Request, type Response } from "express";
 import { db, sessionsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import type { AuthUser } from "@workspace/api-zod";
 
 export const ISSUER_URL = process.env.ISSUER_URL ?? "https://replit.com/oidc";
@@ -85,4 +85,27 @@ export function getSessionId(req: Request): string | undefined {
     return authHeader.slice(7);
   }
   return req.cookies?.[SESSION_COOKIE];
+}
+
+/**
+ * Deletes expired sessions and abandoned sign in attempts. Expired rows were
+ * only removed when someone presented that exact cookie again, so the table
+ * grew forever.
+ */
+export async function purgeExpiredSessions(): Promise<number> {
+  const deleted = await db
+    .delete(sessionsTable)
+    .where(lt(sessionsTable.expire, new Date()))
+    .returning({ sid: sessionsTable.sid });
+  return deleted.length;
+}
+
+const SESSION_PURGE_INTERVAL = 60 * 60 * 1000;
+
+export function startSessionPurgeTimer(log: (count: number) => void, onError: (err: unknown) => void) {
+  const run = () => purgeExpiredSessions().then((count) => { if (count > 0) log(count); }, onError);
+  run();
+  const timer = setInterval(run, SESSION_PURGE_INTERVAL);
+  timer.unref();
+  return timer;
 }

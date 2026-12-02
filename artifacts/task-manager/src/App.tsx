@@ -23,6 +23,7 @@ import UsersPermission from "@/pages/UsersPermission";
 import ArchivePage from "@/pages/Archive";
 import MeetingArchive from "@/pages/MeetingArchive";
 import ArchiveMasterList from "@/pages/ArchiveMasterList";
+import RecentlyDeleted from "@/pages/RecentlyDeleted";
 import RoleAccess from "@/pages/RoleAccess";
 import RoleSuperAdmin from "@/pages/RoleSuperAdmin";
 import RoleAdmin from "@/pages/RoleAdmin";
@@ -264,6 +265,9 @@ function Router() {
       </Route>
       <Route path="/archive/master-list">
         {() => <ProtectedRoute component={ArchiveMasterList} section="archive" />}
+      </Route>
+      <Route path="/archive/recently-deleted">
+        {() => <ProtectedRoute component={RecentlyDeleted} section="archive" />}
       </Route>
       <Route path="/role-access">
         {() => <PrivilegedRoute component={RoleAccess} section="settings" />}

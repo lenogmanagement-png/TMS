@@ -3,7 +3,7 @@ import { useAuth } from "@workspace/replit-auth-web";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useGetCurrentAuthUser, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
 import { LogOut, Menu, Settings2, Lock, ShieldAlert, RefreshCw, Bell, ChevronDown, X, Sparkles, UserRoundX, Sun, Moon, Home, Code2, PanelLeft } from "lucide-react";
-import { HiOutlineSquares2X2 as HiSquares2X2, HiOutlineFlag as HiFlag, HiOutlineQueueList as HiQueueList, HiOutlineInbox as HiInbox, HiOutlineArchiveBox as HiArchiveBox, HiOutlineCalendarDays as HiCalendarDays, HiOutlineRectangleStack as HiRectangleStack, HiOutlineCheckCircle as HiCheckCircle, HiOutlineUsers as HiUsers, HiOutlineShieldCheck as HiShieldCheck, HiOutlineStar as HiStar, HiOutlineCog6Tooth as HiCog6Tooth, HiOutlineUser as HiUser, HiOutlineBuildingOffice2 as HiBuildingOffice2, HiOutlineChartBarSquare as HiChartBarSquare, HiOutlineTableCells as HiTableCells, HiOutlineRectangleGroup as HiRectangleGroup, HiOutlineBriefcase as HiBriefcase } from "react-icons/hi2";
+import { HiOutlineSquares2X2 as HiSquares2X2, HiOutlineFlag as HiFlag, HiOutlineQueueList as HiQueueList, HiOutlineInbox as HiInbox, HiOutlineArchiveBox as HiArchiveBox, HiOutlineCalendarDays as HiCalendarDays, HiOutlineRectangleStack as HiRectangleStack, HiOutlineCheckCircle as HiCheckCircle, HiOutlineUsers as HiUsers, HiOutlineShieldCheck as HiShieldCheck, HiOutlineStar as HiStar, HiOutlineCog6Tooth as HiCog6Tooth, HiOutlineUser as HiUser, HiOutlineBuildingOffice2 as HiBuildingOffice2, HiOutlineChartBarSquare as HiChartBarSquare, HiOutlineTableCells as HiTableCells, HiOutlineRectangleGroup as HiRectangleGroup, HiOutlineBriefcase as HiBriefcase, HiOutlineTrash as HiTrash } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -397,6 +397,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <HiCheckCircle size={14} />
                 <span>Master List (Complete)</span>
               </Link>
+              {(currentUserRole === "admin" || currentUserRole === "super_admin") && (
+                <Link
+                  href="/archive/recently-deleted"
+                  className={`flex items-center gap-3 pl-9 pr-3 py-1.5 rounded-md transition-colors text-sm ${location === "/archive/recently-deleted" ? navActive : navSubInactive}`}
+                  onClick={() => setOpen(false)}
+                  data-testid="nav-archive-recently-deleted"
+                >
+                  <HiTrash size={14} />
+                  <span>Recently Deleted</span>
+                </Link>
+              )}
             </>
           )}
         </>

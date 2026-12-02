@@ -65,7 +65,7 @@ router.post("/auth/register", async (req: Request, res: Response) => {
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,
       profileImageUrl: user.profileImageUrl ?? null,
-      role: user.role ?? null,
+      role: null, // roles live in user_permissions
     },
     access_token: "",
   };
@@ -165,7 +165,7 @@ router.post("/auth/email-login", async (req: Request, res: Response) => {
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,
       profileImageUrl: user.profileImageUrl ?? null,
-      role: user.role ?? null,
+      role: null, // roles live in user_permissions
     },
     access_token: "",
   };

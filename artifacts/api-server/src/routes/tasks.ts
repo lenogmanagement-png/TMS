@@ -10,6 +10,8 @@ import {
   DeleteTaskResponse,
   GetTaskStatsResponse,
 } from "@workspace/api-zod";
+import { getEffectiveRole } from "../lib/roles";
+import { deleteTaskWithSnapshot, listDeletedTasks, restoreDeletedTask } from "../lib/task-recycle";
 
 const router: IRouter = Router();
 router.use(taskBulkRouter);
@@ -105,47 +107,60 @@ router.post("/tasks/master-closure", async (req: Request, res: Response) => {
     return;
   }
 
-  // 1. Archive completed tasks → status = "done", stamp completedAt
-  const closureTime = new Date();
-  const updated = await db
-    .update(tasksTable)
-    .set({ status: "done", completedAt: closureTime, updatedAt: closureTime })
-    .where(
-      and(
-        eq(tasksTable.currentStatus, "completed"),
-        ne(tasksTable.status, "done"),
-        ne(tasksTable.status, "parking_lot")
-      )
-    )
-    .returning({ id: tasksTable.id });
+  // Same rule as the Master Closure button, which only Admins see.
+  const role = await getEffectiveRole(req.user.id);
+  if (role !== "admin" && role !== "super_admin") {
+    res.status(403).json({ error: "Only Admins and Super Admins can run Master Closure." });
+    return;
+  }
 
-  // 2. Roll non-completed tasks: currentStatus → previousStatus, currentStatus = null
-  await db
-    .update(tasksTable)
-    .set({
-      previousStatus: sql`${tasksTable.currentStatus}`,
-      currentStatus: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        ne(tasksTable.status, "done"),
-        ne(tasksTable.status, "parking_lot"),
-        isNotNull(tasksTable.currentStatus),
-        ne(tasksTable.currentStatus, "completed"),
+  // All three steps commit together or not at all, so a failure part way
+  // never leaves tasks half rolled over.
+  const updated = await db.transaction(async (tx) => {
+    // 1. Archive completed tasks → status = "done", stamp completedAt
+    const closureTime = new Date();
+    const archived = await tx
+      .update(tasksTable)
+      .set({ status: "done", completedAt: closureTime, updatedAt: closureTime })
+      .where(
+        and(
+          eq(tasksTable.currentStatus, "completed"),
+          ne(tasksTable.status, "done"),
+          ne(tasksTable.status, "parking_lot")
+        )
       )
-    );
+      .returning({ id: tasksTable.id });
 
-  // 3. Snapshot closureDueDate = dueDate for all remaining active tasks (reset baseline)
-  await db
-    .update(tasksTable)
-    .set({ closureDueDate: sql`${tasksTable.dueDate}` })
-    .where(
-      and(
-        ne(tasksTable.status, "done"),
-        ne(tasksTable.status, "parking_lot"),
-      )
-    );
+    // 2. Roll non-completed tasks: currentStatus → previousStatus, currentStatus = null
+    await tx
+      .update(tasksTable)
+      .set({
+        previousStatus: sql`${tasksTable.currentStatus}`,
+        currentStatus: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          ne(tasksTable.status, "done"),
+          ne(tasksTable.status, "parking_lot"),
+          isNotNull(tasksTable.currentStatus),
+          ne(tasksTable.currentStatus, "completed"),
+        )
+      );
+
+    // 3. Snapshot closureDueDate = dueDate for all remaining active tasks (reset baseline)
+    await tx
+      .update(tasksTable)
+      .set({ closureDueDate: sql`${tasksTable.dueDate}` })
+      .where(
+        and(
+          ne(tasksTable.status, "done"),
+          ne(tasksTable.status, "parking_lot"),
+        )
+      );
+
+    return archived;
+  });
 
   res.json({ archived: updated.length });
 });
@@ -215,10 +230,9 @@ router.delete("/tasks/:id", async (req: Request, res: Response) => {
     return;
   }
 
-  const [deleted] = await db
-    .delete(tasksTable)
-    .where(eq(tasksTable.id, req.params.id))
-    .returning();
+  // Anyone signed in can delete, but a snapshot is kept for 30 days so an
+  // Admin can restore it from Archive > Recently Deleted.
+  const deleted = await deleteTaskWithSnapshot(String(req.params.id), req.user.id);
 
   if (!deleted) {
     res.status(404).json({ error: "Task not found" });
@@ -226,6 +240,41 @@ router.delete("/tasks/:id", async (req: Request, res: Response) => {
   }
 
   res.json(DeleteTaskResponse.parse({ success: true }));
+});
+
+// ── Recently deleted tasks ───────────────────────────────────────────────────
+
+async function requireAdmin(req: Request, res: Response): Promise<boolean> {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return false;
+  }
+  const role = await getEffectiveRole(req.user.id);
+  if (role !== "admin" && role !== "super_admin") {
+    res.status(403).json({ error: "Only Admins and Super Admins can see deleted tasks." });
+    return false;
+  }
+  return true;
+}
+
+router.get("/deleted-tasks", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+  res.set("Cache-Control", "no-store");
+  res.json({ deletedTasks: await listDeletedTasks() });
+});
+
+router.post("/deleted-tasks/:id/restore", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+  const result = await restoreDeletedTask(String(req.params.id), req.user!.id);
+  if (result === "not_found") {
+    res.status(404).json({ error: "This deleted task is no longer available to restore." });
+    return;
+  }
+  if (result === "already_exists") {
+    res.status(409).json({ error: "A task with this ID already exists." });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 // ── Task Remarks ──────────────────────────────────────────────────────────────
