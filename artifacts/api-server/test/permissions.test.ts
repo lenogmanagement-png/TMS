@@ -10,7 +10,7 @@ import tasksRouter from "../src/routes/tasks";
 // Accounts: two Super Admins, an Admin, a second Admin, a User, an account
 // with a row but no role, and a brand new account with no row at all.
 beforeEach(async () => {
-  await pool.query("DROP TRIGGER IF EXISTS fail_closure ON tasks; DELETE FROM tasks; DELETE FROM sessions; DELETE FROM user_permissions; DELETE FROM role_access_config; DELETE FROM users");
+  await pool.query("DROP TRIGGER IF EXISTS fail_closure ON tasks; DELETE FROM deleted_tasks; DELETE FROM notifications; DELETE FROM task_remarks; DELETE FROM tasks; DELETE FROM departments; DELETE FROM sessions; DELETE FROM user_permissions; DELETE FROM role_access_config; DELETE FROM users");
   await pool.query(`INSERT INTO users(id, first_name) VALUES
     ('super', 'Super'), ('super2', 'Super Two'), ('admin', 'Admin'), ('admin2', 'Admin Two'),
     ('user', 'User'), ('norole', 'No Role'), ('newcomer', 'New')`);
@@ -40,7 +40,7 @@ async function as(t: TestContext, userId: string) {
     fetch(`http://127.0.0.1:${address.port}${path}`, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
 }
 
@@ -205,4 +205,91 @@ test("expired sessions and abandoned sign in attempts are purged", async () => {
   assert.equal(await purgeExpiredSessions(), 2);
   const { rows } = await pool.query("SELECT sid FROM sessions");
   assert.deepEqual(rows.map((r) => r.sid), ["live"]);
+});
+
+async function seedTaskTree() {
+  await pool.query("INSERT INTO departments(id, user_id, name) VALUES ('ops', 'admin', 'Operations')");
+  await pool.query(`INSERT INTO tasks(id, user_id, title, department_id, pic_user_id, parent_task_id, status, due_date) VALUES
+    ('root', 'admin', 'Quarterly report', 'ops', 'user', NULL, 'todo', '2026-12-20T00:00:00Z'),
+    ('child', 'admin', 'Collect figures', 'ops', 'user', 'root', 'in_progress', NULL),
+    ('grandchild', 'admin', 'Ask finance', NULL, 'norole', 'child', 'todo', NULL),
+    ('other', 'admin', 'Unrelated', NULL, NULL, NULL, 'todo', NULL)`);
+  await pool.query(`INSERT INTO task_remarks(id, task_id, user_id, text) VALUES
+    ('r1', 'root', 'user', 'Started'), ('r2', 'grandchild', 'admin', 'Waiting')`);
+  await pool.query(`INSERT INTO notifications(id, user_id, task_id, message) VALUES ('n1', 'user', 'child', 'Assigned to you')`);
+}
+
+async function snapshotOfTables() {
+  const tasks = await pool.query("SELECT * FROM tasks ORDER BY id");
+  const remarks = await pool.query("SELECT * FROM task_remarks ORDER BY id");
+  const notifications = await pool.query("SELECT * FROM notifications ORDER BY id");
+  return { tasks: tasks.rows, remarks: remarks.rows, notifications: notifications.rows };
+}
+
+test("deleting a task keeps a restorable snapshot, and restore brings everything back exactly", async (t) => {
+  await seedTaskTree();
+  const before = await snapshotOfTables();
+
+  const userCall = await as(t, "user");
+  assert.equal((await userCall("/tasks/root", "DELETE", {})).status, 200);
+  const after = await snapshotOfTables();
+  assert.deepEqual(after.tasks.map((r) => r.id), ["other"]);
+  assert.equal(after.remarks.length, 0);
+  assert.equal(after.notifications.length, 0);
+
+  // Users cannot see or restore deleted tasks.
+  assert.equal((await userCall("/deleted-tasks", "GET", undefined)).status, 403);
+
+  const adminCall = await as(t, "admin");
+  const list = await (await adminCall("/deleted-tasks", "GET", undefined)).json();
+  assert.equal(list.deletedTasks.length, 1);
+  assert.equal(list.deletedTasks[0].title, "Quarterly report");
+  assert.equal(list.deletedTasks[0].subtaskCount, 2);
+  assert.equal(list.deletedTasks[0].deletedByName, "User");
+
+  const restore = await adminCall(`/deleted-tasks/${list.deletedTasks[0].id}/restore`, "POST", {});
+  assert.equal(restore.status, 200);
+  assert.deepEqual(await snapshotOfTables(), before);
+
+  // Restored entries leave the list and cannot be restored twice.
+  const again = await (await adminCall("/deleted-tasks", "GET", undefined)).json();
+  assert.equal(again.deletedTasks.length, 0);
+  assert.equal((await adminCall(`/deleted-tasks/${list.deletedTasks[0].id}/restore`, "POST", {})).status, 404);
+});
+
+test("restore clears references that no longer exist", async (t) => {
+  await seedTaskTree();
+  const userCall = await as(t, "user");
+  assert.equal((await userCall("/tasks/child", "DELETE", {})).status, 200);
+  // Meanwhile the parent task and the department are deleted too.
+  await pool.query("DELETE FROM tasks WHERE id = 'root'");
+  await pool.query("DELETE FROM departments WHERE id = 'ops'");
+
+  const adminCall = await as(t, "admin");
+  const [entry] = (await (await adminCall("/deleted-tasks", "GET", undefined)).json()).deletedTasks;
+  assert.equal((await adminCall(`/deleted-tasks/${entry.id}/restore`, "POST", {})).status, 200);
+  const { rows } = await pool.query("SELECT id, parent_task_id, department_id FROM tasks WHERE id IN ('child','grandchild') ORDER BY id");
+  assert.deepEqual(rows, [
+    { id: "child", parent_task_id: null, department_id: null },
+    { id: "grandchild", parent_task_id: "child", department_id: null },
+  ]);
+});
+
+test("deleting a missing task is still a 404 and keeps no snapshot", async (t) => {
+  const call = await as(t, "user");
+  assert.equal((await call("/tasks/nope", "DELETE", {})).status, 404);
+  const { rows } = await pool.query("SELECT count(*)::int AS n FROM deleted_tasks");
+  assert.equal(rows[0].n, 0);
+});
+
+test("snapshots older than 30 days are purged and cannot be restored", async (t) => {
+  await seedTaskTree();
+  const call = await as(t, "user");
+  await call("/tasks/other", "DELETE", {});
+  await pool.query("UPDATE deleted_tasks SET deleted_at = now() - interval '31 days'");
+  const { purgeOldDeletedTasks } = await import("../src/lib/task-recycle");
+  const { rows: [entry] } = await pool.query("SELECT id FROM deleted_tasks");
+  const adminCall = await as(t, "admin");
+  assert.equal((await adminCall(`/deleted-tasks/${entry.id}/restore`, "POST", {})).status, 404);
+  assert.equal(await purgeOldDeletedTasks(), 1);
 });

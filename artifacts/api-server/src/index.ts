@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { startOdosSyncTimer } from "./lib/odos-sync";
 import { startSessionPurgeTimer } from "./lib/auth";
+import { purgeOldDeletedTasks } from "./lib/task-recycle";
 
 const rawPort = process.env["PORT"];
 
@@ -29,4 +30,11 @@ app.listen(port, (err) => {
     (count) => logger.info({ count }, "Purged expired sessions"),
     (err) => logger.warn({ err }, "Session purge failed"),
   );
+  const purgeDeletedTasks = () =>
+    purgeOldDeletedTasks().then(
+      (count) => { if (count > 0) logger.info({ count }, "Purged deleted tasks older than 30 days"); },
+      (err) => logger.warn({ err }, "Deleted task purge failed"),
+    );
+  purgeDeletedTasks();
+  setInterval(purgeDeletedTasks, 60 * 60 * 1000).unref();
 });

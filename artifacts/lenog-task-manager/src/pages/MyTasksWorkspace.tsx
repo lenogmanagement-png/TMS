@@ -504,7 +504,7 @@ export default function MyTasksWorkspace() {
                                         </PopoverTrigger>
                                         <PopoverContent side="left" align="center" className="w-56 p-3 shadow-lg border-slate-200 dark:border-slate-700">
                                           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1">Delete sub-task?</p>
-                                          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">This action cannot be undone.</p>
+                                          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">An Admin can restore it from Recently Deleted for 30 days.</p>
                                           <div className="flex gap-2">
                                             <Button
                                               variant="outline"

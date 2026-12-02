@@ -11,6 +11,7 @@ import {
   GetTaskStatsResponse,
 } from "@workspace/api-zod";
 import { getEffectiveRole } from "../lib/roles";
+import { deleteTaskWithSnapshot, listDeletedTasks, restoreDeletedTask } from "../lib/task-recycle";
 
 const router: IRouter = Router();
 router.use(taskBulkRouter);
@@ -229,10 +230,9 @@ router.delete("/tasks/:id", async (req: Request, res: Response) => {
     return;
   }
 
-  const [deleted] = await db
-    .delete(tasksTable)
-    .where(eq(tasksTable.id, req.params.id))
-    .returning();
+  // Anyone signed in can delete, but a snapshot is kept for 30 days so an
+  // Admin can restore it from Archive > Recently Deleted.
+  const deleted = await deleteTaskWithSnapshot(String(req.params.id), req.user.id);
 
   if (!deleted) {
     res.status(404).json({ error: "Task not found" });
@@ -240,6 +240,41 @@ router.delete("/tasks/:id", async (req: Request, res: Response) => {
   }
 
   res.json(DeleteTaskResponse.parse({ success: true }));
+});
+
+// ── Recently deleted tasks ───────────────────────────────────────────────────
+
+async function requireAdmin(req: Request, res: Response): Promise<boolean> {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return false;
+  }
+  const role = await getEffectiveRole(req.user.id);
+  if (role !== "admin" && role !== "super_admin") {
+    res.status(403).json({ error: "Only Admins and Super Admins can see deleted tasks." });
+    return false;
+  }
+  return true;
+}
+
+router.get("/deleted-tasks", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+  res.set("Cache-Control", "no-store");
+  res.json({ deletedTasks: await listDeletedTasks() });
+});
+
+router.post("/deleted-tasks/:id/restore", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+  const result = await restoreDeletedTask(String(req.params.id), req.user!.id);
+  if (result === "not_found") {
+    res.status(404).json({ error: "This deleted task is no longer available to restore." });
+    return;
+  }
+  if (result === "already_exists") {
+    res.status(409).json({ error: "A task with this ID already exists." });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 // ── Task Remarks ──────────────────────────────────────────────────────────────

@@ -15,7 +15,7 @@ await client.connect();
 try {
   // Fixtures live in an isolated schema; existing application rows are never touched.
   await client.query(`CREATE SCHEMA ${schema}`);
-  for (const table of ["users", "user_permissions", "sessions", "role_access_config", "departments", "tasks"]) {
+  for (const table of ["users", "user_permissions", "sessions", "role_access_config", "departments", "tasks", "task_remarks", "notifications", "deleted_tasks"]) {
     await client.query(
       `CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`,
     );
