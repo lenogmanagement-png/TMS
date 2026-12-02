@@ -364,7 +364,7 @@ export default function TaskList() {
   useEffect(() => {
     const params = new URLSearchParams(searchString);
     const status = params.get("status");
-    if (status) setStatusFilter(status);
+    if (status) setCurrStatusFilter(status);
   }, [searchString]);
 
   const { data: userData } = useQuery({ queryKey: ["users"], queryFn: fetchUsers });
