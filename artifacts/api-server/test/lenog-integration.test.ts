@@ -8,6 +8,7 @@ import {
   createLenogIntegrationInboundRouter,
 } from "../src/routes/lenog-integration";
 import { createLenogIntegrationClient } from "../src/lib/lenog-integration";
+import { safeReturnTo } from "../src/routes/lenog-auth";
 
 const ISSUER = "https://lenog.example/api";
 const CLIENT_ID = "sys_test";
@@ -46,6 +47,7 @@ async function startServer(t: TestContext) {
     getKey: () => jwks,
     allowlist: { [ODOS_CLIENT]: ["tasks"] },
     handlers: fakeHandlers,
+    openTasksHandler: (req, res) => { res.json({ served: "open-tasks", sub: req.params.lenogSub, email: req.query.email ?? null }); },
   }));
   const base = await listen(t, app);
   return (path: string, authorization?: string) => fetch(`${base}/api/lenog-integration/v1${path}`, {
@@ -219,6 +221,61 @@ test("relay: unknown resources get a JSON 404, never a redirect", async (t) => {
   const res = await call("/contracts");
   assert.equal(res.status, 404);
   assert.deepEqual(await res.json(), { error: "not_found" });
+});
+
+// ---- Lenog's own per-person reads (Portal home page) ----
+
+const OPEN_PATH = "/people/acc_123/open-tasks?email=alice%40example.com";
+function selfClaims(overrides: Record<string, unknown> = {}) {
+  return { resource: "open-tasks", htm: "GET", htu: OPEN_PATH, jti: `self-${++jtiCounter}-${Date.now()}`, ...overrides };
+}
+
+test("open tasks: a bound Lenog token reaches the handler for exactly that person", async (t) => {
+  const call = await startServer(t);
+  const res = await call(OPEN_PATH, `Bearer ${await sign({ claims: selfClaims() })}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await res.json(), { served: "open-tasks", sub: "acc_123", email: "alice@example.com" });
+});
+
+test("open tasks: a token for one person can't read another, and htu is byte-for-byte", async (t) => {
+  const call = await startServer(t);
+  for (const htu of [
+    "/people/acc_999/open-tasks?email=alice%40example.com",
+    "/people/acc_123/open-tasks?email=alice@example.com",
+    "/people/acc_123/open-tasks",
+  ]) {
+    await expectInvalid(await call(OPEN_PATH, `Bearer ${await sign({ claims: selfClaims({ htu }) })}`));
+  }
+  // Token bound to acc_123 replayed on acc_999's path.
+  const token = await sign({ claims: selfClaims() });
+  await expectInvalid(await call("/people/acc_999/open-tasks?email=alice%40example.com", `Bearer ${token}`));
+});
+
+test("open tasks: relayed tokens (with a caller), wrong resource, missing jti or replay are rejected", async (t) => {
+  const call = await startServer(t);
+  for (const overrides of [
+    { caller: { id: 3, clientId: ODOS_CLIENT, name: "ODOS" } },
+    { resource: "tasks" }, { resource: undefined },
+    { htm: "POST" }, { jti: undefined }, { jti: "" },
+  ]) {
+    await expectInvalid(await call(OPEN_PATH, `Bearer ${await sign({ claims: selfClaims(overrides) })}`));
+  }
+  await expectInvalid(await call(OPEN_PATH));
+  await expectInvalid(await call(OPEN_PATH, `Bearer ${await sign({ claims: selfClaims(), key: foreignKey.privateKey })}`));
+  await expectInvalid(await call(OPEN_PATH, `Bearer ${await sign({ claims: selfClaims(), aud: "lenog-integration:sys_other" })}`));
+  const token = await sign({ claims: selfClaims() });
+  assert.equal((await call(OPEN_PATH, `Bearer ${token}`)).status, 200);
+  await expectInvalid(await call(OPEN_PATH, `Bearer ${token}`));
+  // An open-tasks token can't be used on a relay data endpoint either.
+  await expectInvalid(await call("/tasks", `Bearer ${await sign({ claims: selfClaims({ htu: "/tasks" }) })}`));
+});
+
+test("sign-in returnTo only allows a task page", () => {
+  assert.equal(safeReturnTo("/tasks/3f2a-b9"), "/tasks/3f2a-b9");
+  for (const bad of ["https://evil.example/tasks/1", "//evil.example", "/tasks/", "/tasks/1/../../admin", "/dashboard", "/tasks/a?x=1", ["/tasks/1"], undefined]) {
+    assert.equal(safeReturnTo(bad), undefined, String(bad));
+  }
 });
 
 // ---- Outbound (TMS → Lenog) ----

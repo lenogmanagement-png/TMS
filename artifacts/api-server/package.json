@@ -12,7 +12,8 @@
     "test:workload": "node test/run-workload.mjs",
     "test:lenog-integration": "node test/run-lenog-integration.mjs",
     "test:lenog-relay": "node test/run-lenog-relay.mjs",
-    "test:task-bulk": "node test/run-task-bulk.mjs"
+    "test:task-bulk": "node test/run-task-bulk.mjs",
+    "test:lenog-open-tasks": "node test/run-lenog-open-tasks.mjs"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.21.0",

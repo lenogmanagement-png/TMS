@@ -9,6 +9,7 @@ import {
   type LenogStatusResult,
 } from "../lib/lenog-integration";
 import { dataHandlers, type RelayResource } from "./lenog-integration-data";
+import { openTasks } from "./lenog-open-tasks";
 import { runOdosSync, type OdosSyncResult } from "../lib/odos-sync";
 
 // Lenog → TMS: Lenog calls GET /api/lenog-integration/v1/{status|resource} with a
@@ -33,6 +34,7 @@ type InboundOptions = {
   getKey?: (issuer: string) => JWTVerifyGetKey;
   allowlist?: Record<string, readonly string[]>;
   handlers?: Record<RelayResource, RequestHandler>;
+  openTasksHandler?: RequestHandler;
 };
 
 const jwksByIssuer = new Map<string, JWTVerifyGetKey>();
@@ -62,6 +64,7 @@ export function createLenogIntegrationInboundRouter({
   getKey = remoteJwks,
   allowlist = RELAY_ALLOWLIST,
   handlers = dataHandlers,
+  openTasksHandler = openTasks,
 }: InboundOptions = {}): IRouter {
   const router: IRouter = Router();
 
@@ -137,6 +140,43 @@ export function createLenogIntegrationInboundRouter({
       next();
     };
   }
+
+  // Lenog's own per-person reads (the Portal home page). Unlike relay calls these carry
+  // no caller: a token relayed for another system always names one, so it can never
+  // reach these. htu binds the person's ID, so a token reads exactly one person.
+  function requireLenogSelf(resource: "open-tasks"): RequestHandler {
+    return async (req: Request, res: Response, next: NextFunction) => {
+      const payload = await verify(req);
+      const received = req.originalUrl.startsWith(LENOG_INTEGRATION_BASE)
+        ? req.originalUrl.slice(LENOG_INTEGRATION_BASE.length)
+        : null;
+      if (
+        !payload ||
+        payload.caller !== undefined ||
+        payload.resource !== resource ||
+        payload.htm !== "GET" ||
+        req.method !== "GET" ||
+        typeof payload.htu !== "string" ||
+        payload.htu !== received ||
+        typeof payload.jti !== "string" ||
+        !payload.jti ||
+        !firstUseOfJti(payload.jti, payload.exp!)
+      ) {
+        invalid(res);
+        return;
+      }
+      next();
+    };
+  }
+
+  router.get("/people/:lenogSub/open-tasks", requireLenogSelf("open-tasks"), async (req, res, next) => {
+    try {
+      await openTasksHandler(req, res, next);
+    } catch (err) {
+      req.log?.error({ err }, "Lenog open tasks failed");
+      if (!res.headersSent) res.status(500).json({ error: "server_error" });
+    }
+  });
 
   for (const resource of Object.keys(handlers) as RelayResource[]) {
     router.get(`/${resource}`, requireRelay(resource), handlers[resource]);

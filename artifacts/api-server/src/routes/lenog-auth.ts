@@ -58,7 +58,15 @@ async function getLenogConfig(settings: LenogSettings): Promise<oidc.Configurati
   return lenogConfig;
 }
 
-type LenogState = { codeVerifier: string; nonce: string };
+type LenogState = { codeVerifier: string; nonce: string; returnTo?: string };
+
+// Where to land after sign-in. Only a task page is allowed (the Lenog Portal links to
+// tasks this way); anything else falls back to the dashboard, so this is never an
+// open redirect.
+const RETURN_TO_RE = /^\/tasks\/[A-Za-z0-9_-]{1,64}$/;
+export function safeReturnTo(value: unknown): string | undefined {
+  return typeof value === "string" && RETURN_TO_RE.test(value) ? value : undefined;
+}
 
 async function storeLenogState(state: string, data: LenogState) {
   await db.insert(sessionsTable).values({
@@ -103,7 +111,8 @@ router.get("/auth/lenog/login", async (req: Request, res: Response) => {
   const codeVerifier = oidc.randomPKCECodeVerifier();
   const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
 
-  await storeLenogState(state, { codeVerifier, nonce });
+  const returnTo = safeReturnTo(req.query.returnTo);
+  await storeLenogState(state, { codeVerifier, nonce, ...(returnTo && { returnTo }) });
 
   const redirectTo = oidc.buildAuthorizationUrl(config, {
     redirect_uri: settings.redirectUri,
@@ -280,7 +289,7 @@ router.get("/auth/lenog/callback", async (req: Request, res: Response) => {
     path: "/",
     maxAge: LENOG_SESSION_MAX_AGE,
   });
-  res.redirect("/dashboard");
+  res.redirect(safeReturnTo(stored.returnTo) ?? "/dashboard");
 });
 
 export default router;
