@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from "react";
-import * as XLSX from "xlsx";
+import { downloadExcel } from "@workspace/task-bulk/export";
 import { saveStrategicData } from "@/lib/strategic-storage";
 import { logApProgressChanges, fetchApProgressHistory, type ApProgressHistoryEntry } from "@/lib/ap-progress-history";
 import { useResizableTable } from "@/hooks/useResizableTable";
@@ -948,7 +948,7 @@ export default function ActionPlan() {
 
   // ── Export ───────────────────────────────────────────────────────────────────
 
-  function exportToExcel() {
+  async function exportToExcel() {
     const data = filtered.map((r) => ({
       "AP ID":                    r.apId,
       "OKR ID":                   r.okrId,
@@ -961,11 +961,8 @@ export default function ActionPlan() {
       "Progress (%)":             r.status === "On Hold" ? "" : r.progress,
       "Remarks":                  (r.remarks ?? []).map((rk) => rk.text).join(" | "),
     }));
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Action Plan");
     const today = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `action-plan-${today}.xlsx`);
+    await downloadExcel(data, "Action Plan", `action-plan-${today}.xlsx`);
   }
 
   // ─────────────────────────────────────────────────────────────────────────────

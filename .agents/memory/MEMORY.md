@@ -1,1 +1,2 @@
 - [Production data imports](production-data-imports.md) — dependency-order hierarchical rows and serialize JSON values during transactional Lenog imports.
+- [Dependency maintenance](dependency-maintenance.md) — refresh indirect dependencies explicitly; pnpm may reserialize workspace settings and drop comments.

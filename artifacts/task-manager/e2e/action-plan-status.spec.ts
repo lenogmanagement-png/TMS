@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 
 const user = { id: "alex", name: "Alex Morgan", firstName: "Alex", lastName: "Morgan", email: "alex@example.com", role: "super_admin" };
 const plan = (id: string, progress: number, status?: string) => ({
@@ -84,8 +84,14 @@ test("status filtering and Excel export leave held due date and progress blank",
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const download = await downloadPromise;
-  const workbook = XLSX.read(await readFile((await download.path())!), { type: "buffer" });
-  const exported = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets["Action Plan"], { defval: "" });
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await readFile((await download.path())!));
+  const sheet = workbook.getWorksheet("Action Plan")!;
+  const headers = (sheet.getRow(1).values as string[]).slice(1);
+  const exported: Record<string, unknown>[] = [];
+  sheet.eachRow((row, index) => {
+    if (index > 1) exported.push(Object.fromEntries(headers.map((header, column) => [header, row.getCell(column + 1).value ?? ""])));
+  });
   expect(exported).toHaveLength(1);
   expect(exported[0]).toMatchObject({ "AP ID": "OPS-AP-003", Status: "On Hold", "Due Date": "", "Progress (%)": "" });
 });
