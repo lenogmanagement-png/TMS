@@ -42,7 +42,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
-import * as XLSX from "xlsx";
+import { downloadExcel } from "@workspace/task-bulk/export";
 import {
   Tooltip,
   TooltipContent,
@@ -489,7 +489,7 @@ export default function TaskList() {
     }
   }
 
-  function exportToExcel() {
+  async function exportToExcel() {
     const timestamp = new Date().toISOString().slice(0, 10);
     if (viewMode === "summarize") {
       const sheetData = sortedTasks.map((task) => {
@@ -504,10 +504,7 @@ export default function TaskList() {
           "Due Date":                fmtDate(task.dueDate),
         };
       });
-      const ws = XLSX.utils.json_to_sheet(sheetData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Master List Summarize");
-      XLSX.writeFile(wb, `master_list_summarize_${timestamp}.xlsx`);
+      await downloadExcel(sheetData, "Master List Summarize", `master_list_summarize_${timestamp}.xlsx`);
     } else {
       const sheetData = sortedTasks.map((task) => {
         const { parentName, subName } = getDeptDisplay(task.departmentId);
@@ -523,10 +520,7 @@ export default function TaskList() {
           "Due Date":        fmtDate(task.dueDate),
         };
       });
-      const ws = XLSX.utils.json_to_sheet(sheetData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Master List");
-      XLSX.writeFile(wb, `master_list_${timestamp}.xlsx`);
+      await downloadExcel(sheetData, "Master List", `master_list_${timestamp}.xlsx`);
     }
   }
 

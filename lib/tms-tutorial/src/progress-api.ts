@@ -17,8 +17,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function fetchTutorialProgress(): Promise<LessonProgress[]> {
-  return request<LessonProgress[]>("/api/tutorial/progress");
+/**
+ * Never trusts the answer's shape: a server without the progress route yet
+ * (frontend published first) or a proxy page must not break the app, it only
+ * means no lesson counts as finished.
+ */
+export async function fetchTutorialProgress(): Promise<LessonProgress[]> {
+  const rows = await request<unknown>("/api/tutorial/progress");
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(
+    (r): r is LessonProgress => !!r && typeof r === "object" && typeof (r as LessonProgress).lessonId === "string",
+  );
 }
 
 export function markLessonComplete(lessonId: string): Promise<LessonProgress> {

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import ExcelJS from "exceljs";
 import { HEADERS, validateTaskRows } from "@workspace/task-bulk";
 import { createTaskTemplate } from "@workspace/task-bulk/workbook";
 const departments = [{ id: "ops", name: "Operations", parentId: null }, { id: "it", name: "IT Support", parentId: "ops" }];
@@ -89,4 +90,34 @@ test("normal Add New Task form still submits through its existing endpoint", asy
   await expect(page.getByTestId("button-submit-task")).toHaveCount(0);
   expect(writes).toHaveLength(1); expect(writes[0].path).toBe("/api/tasks");
   expect(writes[0].body.description).toBe("Manual task after bulk upload");
+});
+
+test("detailed and summarized master lists export real Excel workbooks", async ({ page }) => {
+  const writes = await setup(page);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.route("**/api/tasks", (route) => route.fulfill({ json: { tasks: [{
+    id: "export-task", userId: "owner", title: "Spreadsheet export regression",
+    description: "Spreadsheet export regression", status: "todo", priority: "high",
+    departmentId: "it", picUserId: "owner", currentStatus: "in_progress",
+    previousStatus: "pending", dueDate: "2099-04-30T00:00:00.000Z",
+    createdAt: "2026-04-01T00:00:00.000Z", updatedAt: "2026-04-01T00:00:00.000Z",
+  }] } }));
+  await page.reload();
+  await expect(page.getByText("Spreadsheet export regression").first()).toBeVisible();
+  for (const summary of [false, true]) {
+    if (summary) await page.getByRole("button", { name: "Summarize", exact: true }).click();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(summary ? /^master_list_summarize_.*\.xlsx$/ : /^master_list_\d.*\.xlsx$/);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await readFile((await download.path())!));
+    const sheet = workbook.getWorksheet(summary ? "Master List Summarize" : "Master List")!;
+    const headers = (sheet.getRow(1).values as string[]).slice(1);
+    const row = Object.fromEntries(headers.map((header, index) => [header, sheet.getRow(2).getCell(index + 1).value]));
+    expect(row.Description).toBe("Spreadsheet export regression");
+    expect(row.Department).toBe(summary ? "Operations / IT Support" : "Operations");
+    if (!summary) expect(row["Sub-department"]).toBe("IT Support");
+  }
+  expect(writes).toHaveLength(0);
 });

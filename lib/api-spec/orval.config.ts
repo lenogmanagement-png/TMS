@@ -30,6 +30,7 @@ export default defineConfig({
       clean: true,
       formatter: "prettier",
       override: {
+        query: { version: 5 },
         fetch: {
           includeHttpResponseReturnType: false,
         },
@@ -56,7 +57,7 @@ export default defineConfig({
       formatter: "prettier",
       override: {
         zod: {
-          version: 3,
+          version: 4,
           coerce: {
             query: ['boolean', 'number', 'string'],
             param: ['boolean', 'number', 'string'],
