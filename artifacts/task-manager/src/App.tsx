@@ -7,6 +7,7 @@ import { AuthGuard, RoleGuard, AccessGuard } from "@/components/auth-guard";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useToast } from "@/hooks/use-toast";
 import { rehydratePendingKeys } from "@/lib/strategic-storage";
+import { TutorialProvider } from "@workspace/tms-tutorial";
 
 import LandingPage from "@/pages/LandingPage";
 import ResetPasswordPage from "@/pages/ResetPasswordPage";
@@ -314,7 +315,10 @@ function App() {
           {/* NetworkErrorGuard must live inside WouterRouter so it can call
               useLocation() to reset the deduplication flag on each navigation. */}
           <NetworkErrorGuard />
-          <Router />
+          {/* The tutorial runs lessons on dummy data; it remounts the screens on start and exit. */}
+          <TutorialProvider useLocation={useLocation} queryClient={queryClient}>
+            <Router />
+          </TutorialProvider>
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

@@ -82,6 +82,7 @@
   },
   "dependencies": {
     "xlsx": "^0.18.5",
-    "@workspace/task-bulk": "workspace:*"
+    "@workspace/task-bulk": "workspace:*",
+    "@workspace/tms-tutorial": "workspace:*"
   }
 }

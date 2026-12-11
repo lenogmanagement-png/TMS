@@ -13,7 +13,8 @@
     "test:offline": "playwright test --config playwright.offline.config.ts",
     "test:dev-login": "playwright test --config playwright.dev-login.config.ts",
     "test:workload": "playwright test --config playwright.workload.config.ts",
-    "test:task-bulk": "playwright test --config playwright.task-bulk.config.ts"
+    "test:task-bulk": "playwright test --config playwright.task-bulk.config.ts",
+    "test:tutorial": "playwright test --config playwright.tutorial.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
@@ -89,6 +90,7 @@
   },
   "dependencies": {
     "xlsx": "^0.18.5",
-    "@workspace/task-bulk": "workspace:*"
+    "@workspace/task-bulk": "workspace:*",
+    "@workspace/tms-tutorial": "workspace:*"
   }
 }
