@@ -20,6 +20,9 @@
     },
     {
       "path": "./lib/task-bulk"
+    },
+    {
+      "path": "./lib/tms-tutorial"
     }
   ]
 }

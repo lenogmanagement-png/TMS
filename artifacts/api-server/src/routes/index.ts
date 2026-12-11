@@ -18,6 +18,7 @@ import storageRouter from "./storage";
 import progressSnapshotsRouter from "./progress-snapshots";
 import apProgressHistoryRouter from "./ap-progress-history";
 import workloadTrackerRouter from "./workload-tracker";
+import tutorialRouter from "./tutorial";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,6 @@ router.use(storageRouter);
 router.use(progressSnapshotsRouter);
 router.use(apProgressHistoryRouter);
 router.use(workloadTrackerRouter);
+router.use(tutorialRouter);
 
 export default router;

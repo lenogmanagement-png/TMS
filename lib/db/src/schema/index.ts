@@ -12,3 +12,4 @@ export * from "./apProgressHistory";
 export * from "./routineWork";
 export * from "./odos";
 export * from "./deletedTasks";
+export * from "./tutorialProgress";
