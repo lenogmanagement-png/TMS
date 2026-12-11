@@ -81,6 +81,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "@workspace/task-bulk": "workspace:*"
+    "@workspace/task-bulk": "workspace:*",
+    "@workspace/tms-tutorial": "workspace:*"
   }
 }

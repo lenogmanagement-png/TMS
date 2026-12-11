@@ -15,7 +15,8 @@
     "test:task-bulk": "node test/run-task-bulk.mjs",
     "test:dependencies": "node --test test/dependency-security.test.mjs",
     "test:lenog-open-tasks": "node test/run-lenog-open-tasks.mjs",
-    "test:permissions": "node test/run-permissions.mjs"
+    "test:permissions": "node test/run-permissions.mjs",
+    "test:tutorial-guard": "node test/run-tutorial-guard.mjs"
   },
   "dependencies": {
     "@google-cloud/storage": "^9.0.0",

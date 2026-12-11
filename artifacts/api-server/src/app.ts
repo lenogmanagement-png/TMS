@@ -5,6 +5,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { authMiddleware } from "./middlewares/authMiddleware";
+import { tutorialWriteGuard } from "./middlewares/tutorial";
 import { createLenogIntegrationInboundRouter } from "./routes/lenog-integration";
 
 const app: Express = express();
@@ -33,6 +34,9 @@ app.use(cors({ credentials: true, origin: true }));
 // mounted ahead of cookies and session auth.
 app.use("/api/lenog-integration/v1", createLenogIntegrationInboundRouter());
 app.use(cookieParser());
+// While a tutorial lesson runs in this browser, refuse every write except the
+// learner's own tutorial progress (the lesson itself runs on dummy data).
+app.use(tutorialWriteGuard);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(authMiddleware);

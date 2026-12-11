@@ -265,6 +265,9 @@ importers:
       '@workspace/task-bulk':
         specifier: workspace:*
         version: link:../../lib/task-bulk
+      '@workspace/tms-tutorial':
+        specifier: workspace:*
+        version: link:../../lib/tms-tutorial
     devDependencies:
       '@hookform/resolvers':
         specifier: ^7.0.10
@@ -662,6 +665,9 @@ importers:
       '@workspace/task-bulk':
         specifier: workspace:*
         version: link:../../lib/task-bulk
+      '@workspace/tms-tutorial':
+        specifier: workspace:*
+        version: link:../../lib/tms-tutorial
     devDependencies:
       '@hookform/resolvers':
         specifier: ^7.0.10
@@ -958,6 +964,22 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.6
+
+  lib/tms-tutorial:
+    dependencies:
+      '@workspace/task-bulk':
+        specifier: workspace:*
+        version: link:../task-bulk
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.545.0(react@19.1.0)
+    devDependencies:
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
 
   scripts:
     devDependencies:

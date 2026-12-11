@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
+/* The shared tutorial package lives outside this app, so Tailwind is told to scan it. */
+@source "../../../lib/tms-tutorial/src";
 
 @custom-variant dark (&:is(.dark *));
 
